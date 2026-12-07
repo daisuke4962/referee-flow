@@ -57,11 +57,16 @@ export interface Feed {
   /** The time of day the bouts' times are counted from (seconds from midnight). */
   now: number;
   items: DayBout[];
+  /**
+   * The day's bouts that have ended, by id (Court Flow lists them; the bout sheet keeps them). Null from an
+   * older Court Flow that does not: then a confirmed bout leaving the feed is judged by where it was.
+   */
+  ended: string[] | null;
   competitors: Record<string, Competitor>;
 }
 
 export const emptyFeed = (source: Feed['source'], error: string | null = null): Feed => ({
-  source, ok: false, error, at: 0, file: '', practice: false, day: null, courts: 0, now: 0, items: [], competitors: {},
+  source, ok: false, error, at: 0, file: '', practice: false, day: null, courts: 0, now: 0, items: [], ended: null, competitors: {},
 });
 
 const isStr = (v: unknown): v is string => typeof v === 'string';
@@ -105,7 +110,7 @@ export function readCourtFlowFeed(o: unknown, at: number): Feed | null {
   return {
     source: 'courtflow', ok: true, error: day ? (items.length ? null : 'noBouts') : 'noDay', at,
     file: isStr(r.file) ? r.file : '', practice: r.practice === true, day, courts: Math.min(50, Math.max(0, Math.round(r.courts))),
-    now: r.now, items, competitors,
+    now: r.now, items, ended: Array.isArray(r.ended) ? (r.ended as unknown[]).filter(isStr).slice(0, 20000) : null, competitors,
   };
 }
 

@@ -171,3 +171,35 @@ test('Court Flow’s reply is read defensively', () => {
   assert.deepEqual(f.competitors.e1, { name: 'A', nats: ['JPN'], clubs: [], regions: [] });
   assert.equal(f.error, null);
 });
+
+test('a poomsae standby judge sits at the court: not placed on another court meanwhile', () => {
+  let s = state(0, { kyorugi: true, poomsae: true, panel: 3, standby: 1, judges: 1, ta: 0, rj: 0, conds: { natAthlete: 'off', natPanel: 'off', clubAthlete: 'off', regionAthlete: 'off' } });
+  // Six referees: four for the poomsae group (3 + standby), and two more than a kyorugi bout of CR + J1 needs.
+  s = apply(s, { t: 'refereesAdded', source: 't', referees: Array.from({ length: 6 }, (_, i) => ({ ...blankReferee(`q${i}`, i + 1), name: `Q${i}` })) });
+  const f: Feed = { ...emptyFeed('courtflow'), ok: true, day: { id: 'd1', date: '', n: 1 }, courts: 2, now: 9 * 3600,
+    items: [
+      { id: 'p|g', court: 0, no: 1, label: '1-1', event: 'P', catId: 'p', catName: 'P', round: 'P', start: 9 * 3600, end: 10 * 3600, sides: [], performers: ['m1'] },
+      { id: 'k|b', court: 1, no: 1, label: '2-1', event: 'K', catId: 'k', catName: 'K', round: 'F', start: 9 * 3600, end: 9 * 3600 + 480, sides: [] },
+    ], competitors: { m1: comp('') } };
+  // The group is confirmed; its standby judge has judged nothing, so is the least loaded of all.
+  s = apply(s, { t: 'confirmed', bout: 'p|g', info: { court: 0, label: '1-1', catName: 'P', round: 'P', event: 'P', start: 9 * 3600, end: 10 * 3600, dayN: 1,
+    panel: { PR: 'q0', P1: 'q1', P2: 'q2', S1: 'q3' }, at: 0, done: null, changed: [] } });
+  const k = planDay(s, f).courts[1][0];
+  assert.deepEqual(Object.values(k.panel).sort(), ['q4', 'q5']);
+});
+
+test('court teams changing at a time: the court’s earlier team fills in while the new one is still busy', () => {
+  const s0 = state(12, { mode: 'court', judges: 3, ta: 1, rj: 1, conds: { natAthlete: 'off', natPanel: 'off', clubAthlete: 'off', regionAthlete: 'off' } });
+  const A = s0.referees.slice(0, 6).map(r => r.id), B = s0.referees.slice(6).map(r => r.id);
+  let s = apply(s0, { t: 'teams', plans: [{ id: 'am', from: 0, courts: [A, B] }, { id: 'pm', from: 9 * 3600 + 1800, courts: [B, A] }] });
+  // Court 2's last morning bout, confirmed with team B, runs late past the change.
+  const f = feed(2, 1, () => ['', '']);
+  f.items[0] = { ...f.items[0], start: 9 * 3600 + 1800, end: 9 * 3600 + 2280 };
+  f.items[1] = { ...f.items[1], start: 9 * 3600 + 1500, end: 9 * 3600 + 2100 };
+  s = apply(s, { t: 'confirmed', bout: f.items[1].id, info: { court: 1, label: '2-1', catName: 'C', round: 'F', event: 'K', start: f.items[1].start, end: f.items[1].end, dayN: 1,
+    panel: { CR: B[0], J1: B[1], J2: B[2], J3: B[3], TA: B[4], RJ: B[5] }, at: 0, done: null, changed: [] } });
+  const v = planDay(s, f).courts[0][0];
+  // Team B (court 1's afternoon team) is busy: team A stays on until it is free, and each place says so.
+  assert.deepEqual(Object.values(v.panel).sort(), [...A].sort());
+  assert.ok(v.issues.length === 6 && v.issues.every(i => i.code === 'team' && i.soft));
+});

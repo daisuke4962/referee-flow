@@ -32,7 +32,7 @@ export function sheetFeed(s: State, now: number): Feed {
   });
   return {
     ...emptyFeed('sheet'), ok: true, error: items.length ? null : 'noBouts', at: Date.now(), file: sh.source,
-    day: { id: '', date: '', n: 1 }, courts, now, items, competitors: sh.competitors,
+    day: { id: '', date: '', n: 1 }, courts, now, items, ended: sh.done, competitors: sh.competitors,
   };
 }
 
@@ -52,10 +52,20 @@ export class Live {
   private commit: (a: Action) => boolean;
   private onChange: () => void;
 
-  constructor(getState: () => State, commit: (a: Action) => boolean, onChange: () => void) {
+  /** How Court Flow is asked: by default over the network. A simulation of the day puts its own here. */
+  private get: (url: string) => Promise<{ status: number; json: () => Promise<unknown> }>;
+  /** The time of day for a bout sheet (seconds from midnight). */
+  private clockNow: () => number;
+
+  constructor(getState: () => State, commit: (a: Action) => boolean, onChange: () => void, opts: {
+    get?: (url: string) => Promise<{ status: number; json: () => Promise<unknown> }>;
+    now?: () => number;
+  } = {}) {
     this.getState = getState;
     this.commit = commit;
     this.onChange = onChange;
+    this.get = opts.get ?? (url => fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS), cache: 'no-store' }));
+    this.clockNow = opts.now ?? secondsNow;
   }
 
   start() {
@@ -72,7 +82,7 @@ export class Live {
     try {
       const s = this.getState();
       const prev = this.feed;
-      this.feed = s.link.kind === 'sheet' ? sheetFeed(s, secondsNow()) : await this.read(s.link.url, Math.max(8, s.settings.ahead + 3));
+      this.feed = s.link.kind === 'sheet' ? sheetFeed(s, this.clockNow()) : await this.read(s.link.url, Math.max(8, s.settings.ahead + 3));
       if (this.feed.source !== prev.source || this.feed.file !== prev.file) this.prevFeed = null;
       this.refresh();
     } catch (e) {
@@ -84,8 +94,8 @@ export class Live {
 
   private async read(url: string, n: number): Promise<Feed> {
     try {
-      const res = await fetch(`${url.replace(/\/+$/, '')}/api/public/referees?n=${n}`, { signal: AbortSignal.timeout(TIMEOUT_MS), cache: 'no-store' });
-      if (!res.ok) return this.stale(res.status === 404 ? 'oldCourtFlow' : 'badReply');
+      const res = await this.get(`${url.replace(/\/+$/, '')}/api/public/referees?n=${n}`);
+      if (res.status !== 200) return this.stale(res.status === 404 ? 'oldCourtFlow' : 'badReply');
       const f = readCourtFlowFeed(await res.json(), Date.now());
       return f ?? this.stale('badReply');
     } catch {
@@ -122,21 +132,24 @@ export class Live {
   }
 
   /**
-   * Confirmed bouts no longer in the feed: ended, if they were about to be fought (among the first two on
-   * their court last time); otherwise taken off (a change of plan), and so are bouts moved to another court,
-   * which are placed again there.
+   * Confirmed bouts no longer in the feed: ended if the feed says so, otherwise taken off (a change of
+   * plan); bouts moved to another court are taken off too, and placed again there. A feed that does not
+   * list ended bouts (an older Court Flow): ended if they were about to be fought (among the first two on
+   * their court last time).
    */
   private ended(s: State, feed: Feed): Action[] {
     const prev = this.prevFeed;
-    if (!prev || !prev.ok || prev.file !== feed.file || prev.day?.n !== feed.day?.n) return [];
+    const ended = feed.ended ? new Set(feed.ended) : null;
+    if (!ended && (!prev || !prev.ok || prev.file !== feed.file || prev.day?.n !== feed.day?.n)) return [];
     const now = new Map(feed.items.map(b => [b.id, b]));
-    const before = new Map(byCourt(prev).flatMap(list => list.map((b, i) => [b.id, i] as const)));
+    const before = new Map(prev ? byCourt(prev).flatMap(list => list.map((b, i) => [b.id, i] as const)) : []);
     const done: string[] = [], released: string[] = [];
     for (const [id, c] of Object.entries(s.confirmed)) {
       // Only bouts from where the bouts are read now (a bout sheet's ids start with "sheet|").
       if (c.done !== null || c.dayN !== feed.day!.n || id.startsWith('sheet|') !== (feed.source === 'sheet')) continue;
       const b = now.get(id);
       if (b) { if (b.court !== c.court) released.push(id); continue; }
+      if (ended) { if (ended.has(id)) done.push(id); else released.push(id); continue; }
       // Not seen last time either (the app was restarted meanwhile): confirmed bouts are the next few, so ended.
       const at = before.get(id);
       if (at === undefined || at <= 1) done.push(id); else released.push(id);

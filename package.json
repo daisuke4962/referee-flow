@@ -13,7 +13,8 @@
     "build": "npm run build -w apps/web",
     "start": "npm run start -w apps/server",
     "test": "node --test packages/shared/src/*.test.ts apps/server/src/*.test.ts",
-    "check": "tsc -p apps/web/tsconfig.json && tsc -p apps/server/tsconfig.json"
+    "check": "tsc -p apps/web/tsconfig.json && tsc -p apps/server/tsconfig.json",
+    "daysim": "tsx tools/daysim.mts"
   },
   "devDependencies": {
     "concurrently": "^9.1.2",

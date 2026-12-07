@@ -124,10 +124,13 @@ export function planDay(state: State, feed: Feed, prev: Record<string, Panel> = 
   for (const [id, c] of Object.entries(state.confirmed)) {
     if (c.dayN !== dayN) continue;
     for (const [slot, r] of Object.entries(c.panel)) {
-      if (!r || standbySlot(slot)) continue;
-      const l = L(r);
-      if (c.done !== null) l.done++; else l.confirmed++;
-      l.roles[roleOf(slot)] = (l.roles[roleOf(slot)] ?? 0) + 1;
+      if (!r) continue;
+      // A standby judge is not counted as judging, but sits at the court all the same: busy then.
+      if (!standbySlot(slot)) {
+        const l = L(r);
+        if (c.done !== null) l.done++; else l.confirmed++;
+        l.roles[roleOf(slot)] = (l.roles[roleOf(slot)] ?? 0) + 1;
+      }
       if (c.done === null) {
         const b = inFeed.get(id);
         commit(r, { bout: id, court: b?.court ?? c.court, start: b?.start ?? c.start, end: b?.end ?? c.end });
@@ -158,8 +161,8 @@ export function planDay(state: State, feed: Feed, prev: Record<string, Panel> = 
   // Pinned choices count as taken before anything is filled.
   for (const v of toFill) for (const slot of v.pinned) {
     const r = v.panel[slot];
-    if (!r || standbySlot(slot)) continue;
-    L(r).proposed++;
+    if (!r) continue;
+    if (!standbySlot(slot)) L(r).proposed++;
     commit(r, { bout: v.bout.id, court: v.bout.court, start: v.bout.start, end: v.bout.end });
   }
 
@@ -169,15 +172,27 @@ export function planDay(state: State, feed: Feed, prev: Record<string, Panel> = 
     const list = plan?.courts[court];
     return list && list.length ? new Set(list) : null;
   };
+  /**
+   * The court's team before the one in force (after a change of teams): while the new team is still busy
+   * finishing on its old court, the court's previous team fills in, as a last resort, so the change happens
+   * as people come free rather than leaving places empty.
+   */
+  const earlier = (court: number, t: number): Set<string> | null => {
+    if (s.mode !== 'court') return null;
+    const now = teamsAt(state.teams, t);
+    const before = now ? teamsAt(state.teams.filter(p => p.from < now.from), t) : null;
+    const list = before?.courts[court];
+    return list && list.length ? new Set(list) : null;
+  };
 
   /** Why a referee may not take a slot (a "must" broken), or null. `relaxed`: unknown sides only weigh. */
-  const blocked = (r: Referee, v: BoutView, slot: Slot, relaxed: boolean, gap: number): IssueCode | null => {
+  const blocked = (r: Referee, v: BoutView, slot: Slot, relaxed: boolean, gap: number, handover = false): IssueCode | null => {
     const b = v.bout;
     const av = availability(state, r, day.id, b);
     if (av) return av;
     if (r.cannot.includes(roleOf(slot))) return 'cannot';
     const tm = team(b.court, b.start);
-    if (tm && !tm.has(r.id)) return 'team';
+    if (tm && !tm.has(r.id) && !(handover && earlier(b.court, b.start)?.has(r.id))) return 'team';
     for (const c of commits.get(r.id) ?? []) {
       if (c.bout === b.id || c.court === b.court) continue;
       if (c.end + gap > b.start && b.end + gap > c.start) return 'time';
@@ -241,11 +256,12 @@ export function planDay(state: State, feed: Feed, prev: Record<string, Panel> = 
   };
 
   const choose = (v: BoutView, slot: Slot): string | null => {
-    for (const relaxed of [false, true]) {
+    for (const [relaxed, handover] of [[false, false], [true, false], [false, true], [true, true]]) {
+      if (handover && !earlier(v.bout.court, v.bout.start)) break;
       let best: Referee | null = null, bestCost = Infinity;
       for (const r of state.referees) {
         if (Object.values(v.panel).includes(r.id)) continue;
-        if (blocked(r, v, slot, relaxed, hardGap + PLAN_SLACK)) continue;
+        if (blocked(r, v, slot, relaxed, hardGap + PLAN_SLACK, handover)) continue;
         const c = cost(r, v, slot, relaxed);
         if (c < bestCost - 1e-9 || (Math.abs(c - bestCost) < 1e-9 && best && order.get(r.id)! < order.get(best.id)!)) { best = r; bestCost = c; }
       }
@@ -256,20 +272,22 @@ export function planDay(state: State, feed: Feed, prev: Record<string, Panel> = 
 
   const place = (v: BoutView, slot: Slot, id: string | null) => {
     v.panel[slot] = id;
-    if (id && !standbySlot(slot)) {
+    if (!id) return;
+    if (!standbySlot(slot)) {
       L(id).proposed++;
       L(id).roles[roleOf(slot)] = (L(id).roles[roleOf(slot)] ?? 0) + 1;
-      commit(id, { bout: v.bout.id, court: v.bout.court, start: v.bout.start, end: v.bout.end });
     }
+    commit(id, { bout: v.bout.id, court: v.bout.court, start: v.bout.start, end: v.bout.end });
   };
   const unplace = (v: BoutView, slot: Slot) => {
     const id = v.panel[slot];
     v.panel[slot] = null;
-    if (id && !standbySlot(slot)) {
+    if (!id) return;
+    if (!standbySlot(slot)) {
       L(id).proposed--;
       L(id).roles[roleOf(slot)] = (L(id).roles[roleOf(slot)] ?? 1) - 1;
-      uncommit(id, v.bout.id);
     }
+    uncommit(id, v.bout.id);
   };
 
   // Greedy: in order of start, the hardest slots first (CR, then judges, then the rest).
@@ -386,11 +404,11 @@ export function slotOptions(state: State, feed: Feed, plan: DayPlan, boutId: str
     const av = availability(state, r, plan.dayId, b);
     if (av) add(av);
     if (r.cannot.includes(role)) add('cannot');
-    if (tm && tm.length && !tm.includes(r.id)) add('team');
+    if (tm && tm.length && !tm.includes(r.id)) add('team', true);
     const busy: string[] = [];
     for (const x of plan.courts.flat()) {
       if (x.bout.id === b.id) continue;
-      const mine = Object.entries(x.panel).find(([o, id]) => id === r.id && !standbySlot(o));
+      const mine = Object.entries(x.panel).find(([, id]) => id === r.id);
       if (!mine) continue;
       const near = x.bout.court === b.court ? false : x.bout.end + gap > b.start && b.end + gap > x.bout.start;
       if (near) { add('time'); busy.push(`${x.bout.label} ${mine[0]}`); }

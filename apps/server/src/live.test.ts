@@ -73,3 +73,33 @@ test('bouts confirmed from Court Flow are not taken as ended by a bout sheet', a
   assert.ok(Object.values(x.s.confirmed).every(c => c.done === null));
 });
 
+
+test('Court Flow lists ended bouts: what ended is marked so, even several at once after an outage', async () => {
+  let s: State = initialState();
+  const write = (a: Action) => { if (check(s, a)) return false; s = apply(s, a); return true; };
+  write({ t: 'refereesAdded', source: 't', referees: Array.from({ length: 30 }, (_, i) => ({ ...blankReferee(`r${i}`, i + 1), name: `R${i}` })) });
+  write({ t: 'link', link: { kind: 'courtflow', url: 'http://cf' } });
+  const all = [1, 2, 3, 4, 5, 6, 7].map(n => ({ ...bout(0, n, 9 * 3600 + n * 480), id: `k|b${n}` }));
+  let left = all, ended: string[] = [], up = true;
+  const get = async () => {
+    if (!up) throw new Error('down');
+    const body = { now: 9 * 3600, courts: 1, day: { id: 'd1', date: '', n: 1 }, file: 'cf.jsonl', items: left, ended, competitors: {} };
+    return { status: 200, json: async () => JSON.parse(JSON.stringify(body)) };
+  };
+  const live = new Live(() => s, write, () => {}, { get });
+  await live.tick();
+  assert.deepEqual(Object.keys(s.confirmed).sort(), ['k|b1', 'k|b2', 'k|b3']);
+  // Court Flow out of reach while three bouts are fought; one more is taken off the day (no result).
+  up = false;
+  await live.tick();
+  left = all.slice(4); ended = ['k|b1', 'k|b2', 'k|b3'];
+  up = true;
+  await live.tick();
+  for (const id of ['k|b1', 'k|b2', 'k|b3']) assert.notEqual(s.confirmed[id].done, null, id);
+  // Bout 4 was never confirmed; bouts 5–7 are confirmed now.
+  assert.deepEqual(Object.keys(s.confirmed).filter(id => s.confirmed[id].done === null).sort(), ['k|b5', 'k|b6', 'k|b7']);
+  // A confirmed bout taken off without a result is let go, not counted as ended.
+  left = all.slice(5); ended = ['k|b1', 'k|b2', 'k|b3'];
+  await live.tick();
+  assert.equal(s.confirmed['k|b5'], undefined);
+});

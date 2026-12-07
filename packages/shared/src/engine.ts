@@ -365,12 +365,16 @@ export function planDay(state: State, feed: Feed, prev: Record<string, Panel> = 
     const b = v.bout;
     // Court teams mode: nothing is confirmed on a court before the chair has given it a team.
     if (s.mode === 'court' && !team(b.court, b.start)) continue;
-    toConfirm.push({
-      bout: b.id,
-      info: { court: b.court, label: b.label, catName: b.catName, round: b.round, event: b.event, start: b.start, end: b.end, dayN, panel: { ...v.panel }, at: feed.now, done: null, changed: [] },
-    });
+    toConfirm.push({ bout: b.id, info: confirmInfo(v, feed) });
   }
   return { courts: views, toConfirm, load, dayId: day.id };
+}
+
+/** What the record keeps when a bout's panel is confirmed (by the app, or by the chair's button). */
+export function confirmInfo(v: BoutView, feed: Pick<Feed, 'day' | 'now'>): Confirmed {
+  const b = v.bout;
+  return { court: b.court, label: b.label, catName: b.catName, round: b.round, event: b.event, start: b.start, end: b.end,
+    dayN: feed.day?.n ?? 1, panel: { ...v.panel }, at: feed.now, done: null, changed: [] };
 }
 
 export interface SlotOption {

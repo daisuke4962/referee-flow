@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
-  clock, slotOptions, standbySlot,
+  clock, confirmInfo, slotOptions, standbySlot,
   type Action, type BoutView, type Competitor, type DayBout, type Issue, type IssueCode, type LiveReply, type Referee, type Slot, type StateReply,
 } from '@referee-flow/shared';
 import { failText, useLive, type Act } from '../src/api.ts';
@@ -43,6 +43,20 @@ export function DayPage({ t, lang, reply, act, liveV }: { t: T; lang: Lang; repl
   const courts = plan?.courts ?? [];
   const alerts = courts.flat().filter(v => v.status === 'confirmed').flatMap(v => v.issues.filter(i => !i.soft).map(i => ({ v, i })));
 
+  // The chair confirms a proposal by hand: above all while Court Flow cannot be reached, when the app
+  // confirms nothing by itself.
+  const confirmBout = async (v: BoutView) => {
+    const empty = Object.entries(v.panel).filter(([o, x]) => !x && !standbySlot(o)).length;
+    const hard = v.issues.filter(i => !i.soft);
+    const why = [empty ? t('confirmEmpty', { n: empty }) : '', hard.length ? t('confirmIssues', { n: hard.length }) : ''].filter(Boolean).join(' ');
+    if (!confirm(t('confirmAsk', { b: v.bout.label }) + (why ? `
+${why}` : ''))) return;
+    setErr('');
+    const d = new Date();
+    try { await act({ t: 'confirmed', bout: v.bout.id, info: confirmInfo(v, { day: feed.day, now: d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds() }) }); }
+    catch (e) { setErr(failText(e, t)); }
+  };
+
   const next = async (b: DayBout) => {
     if (!confirm(t('sheetNextConfirm', { b: b.label }))) return;
     setErr('');
@@ -58,6 +72,7 @@ export function DayPage({ t, lang, reply, act, liveV }: { t: T; lang: Lang; repl
         <button className="btn sm" onClick={() => setLinking(true)}>{t('linkButton')}</button>
       </div>
       {feed.practice && <div className="msg info">{t('cfPractice')}</div>}
+      {feed.source === 'courtflow' && !feed.ok && feed.items.length > 0 && <div className="msg err">{t('staleHelp')}</div>}
       {err && <div className="msg err">{err}</div>}
       {s.referees.length === 0 && <div className="msg info">{t('dayNoReferees')}</div>}
       {s.settings.mode === 'court' && s.teams.length === 0 && s.referees.length > 0 && <div className="msg info">{t('dayNoTeams')}</div>}
@@ -82,7 +97,8 @@ export function DayPage({ t, lang, reply, act, liveV }: { t: T; lang: Lang; repl
             {list.map(v => (
               <BoutCard key={v.bout.id} t={t} en={en} v={v} refs={refs} comps={feed.competitors} stale={!feed.ok}
                 onSlot={slot => setPick({ bout: v.bout.id, slot })}
-                onNext={feed.source === 'sheet' && v.index === 0 ? () => next(v.bout) : undefined} />
+                onNext={feed.source === 'sheet' && v.index === 0 ? () => next(v.bout) : undefined}
+                onConfirm={v.status === 'proposed' ? () => confirmBout(v) : undefined} />
             ))}
           </section>
         ))}
@@ -106,9 +122,9 @@ function FeedStatus({ t, live }: { t: T; live: LiveReply }) {
   return <span className="feed ok">{t('feedOk', { n: f.day?.n ?? 1, at })}</span>;
 }
 
-function BoutCard({ t, en, v, refs, comps, stale, onSlot, onNext }: {
+function BoutCard({ t, en, v, refs, comps, stale, onSlot, onNext, onConfirm }: {
   t: T; en: boolean; v: BoutView; refs: Map<string, Referee>; comps: Record<string, Competitor>; stale: boolean;
-  onSlot: (slot: Slot) => void; onNext?: () => void;
+  onSlot: (slot: Slot) => void; onNext?: () => void; onConfirm?: () => void;
 }) {
   const b = v.bout;
   const issueOf = (slot: Slot): Issue | undefined => v.issues.find(i => i.slot === slot && !i.soft) ?? v.issues.find(i => i.slot === slot);
@@ -149,7 +165,12 @@ function BoutCard({ t, en, v, refs, comps, stale, onSlot, onNext }: {
           {v.swaps.map((x, k) => <li key={k}>{comps[x.entry]?.name ?? '?'}: {name(x.out)} → {x.in ? name(x.in) : <span className="err-text">{t('noStandby')}</span>}</li>)}
         </ul>
       )}
-      {onNext && <div className="row end"><button className="btn sm" onClick={onNext}>{t('sheetNext')}</button></div>}
+      {(onNext || onConfirm) && (
+        <div className="row end">
+          {onConfirm && <button className={`btn sm${stale ? ' primary' : ''}`} onClick={onConfirm}>{t('confirmButton')}</button>}
+          {onNext && <button className="btn sm" onClick={onNext}>{t('sheetNext')}</button>}
+        </div>
+      )}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { apply, blankReferee, check, initialState, type Action, type DayBout, type State } from '@referee-flow/shared';
+import { apply, blankReferee, check, confirmInfo, initialState, type Action, type DayBout, type State } from '@referee-flow/shared';
 import { Live, sheetFeed } from './live.ts';
 
 const bout = (court: number, no: number, start = 0): DayBout => ({
@@ -103,3 +103,33 @@ test('Court Flow lists ended bouts: what ended is marked so, even several at onc
   await live.tick();
   assert.equal(s.confirmed['k|b5'], undefined);
 });
+
+test('Court Flow out of reach: the chair confirms by hand, and it is marked ended once Court Flow is back', async () => {
+  let s: State = initialState();
+  const write = (a: Action) => { if (check(s, a)) return false; s = apply(s, a); return true; };
+  write({ t: 'refereesAdded', source: 't', referees: Array.from({ length: 30 }, (_, i) => ({ ...blankReferee(`r${i}`, i + 1), name: `R${i}` })) });
+  write({ t: 'link', link: { kind: 'courtflow', url: 'http://cf' } });
+  const all = [1, 2, 3, 4, 5, 6].map(n => ({ ...bout(0, n, 9 * 3600 + n * 480), id: `k|b${n}` }));
+  let left = all, ended: string[] = [], up = true;
+  const get = async () => {
+    if (!up) throw new Error('down');
+    return { status: 200, json: async () => JSON.parse(JSON.stringify({ now: 9 * 3600, courts: 1, day: { id: 'd1', date: '', n: 1 }, file: 'cf.jsonl', items: left, ended, competitors: {} })) };
+  };
+  const live = new Live(() => s, write, () => {}, { get });
+  await live.tick();
+  up = false;
+  await live.tick();
+  // Nothing more is confirmed by the app; the chair confirms bout 4 from its card.
+  const v = live.plan!.courts[0].find(x => x.bout.id === 'k|b4')!;
+  assert.equal(v.status, 'proposed');
+  assert.ok(write({ t: 'confirmed', bout: v.bout.id, info: confirmInfo(v, { day: live.feed.day, now: 9 * 3600 + 1800 }) }));
+  live.refresh();
+  assert.equal(live.plan!.courts[0].find(x => x.bout.id === 'k|b4')!.status, 'confirmed');
+  assert.deepEqual(s.confirmed['k|b4'].panel, v.panel);
+  // Back: bouts 1–4 have ended meanwhile.
+  left = all.slice(4); ended = ['k|b1', 'k|b2', 'k|b3', 'k|b4'];
+  up = true;
+  await live.tick();
+  for (const id of ended) assert.notEqual(s.confirmed[id].done, null, id);
+});
+

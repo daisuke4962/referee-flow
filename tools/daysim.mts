@@ -12,7 +12,7 @@ import { makeDraw } from '../../court-flow-taekwondo/packages/shared/src/draw.ts
 import { refereeFeed } from '../../court-flow-taekwondo/packages/shared/src/refereeFeed.ts';
 import { performers } from '../../court-flow-taekwondo/packages/shared/src/waiting.ts';
 import {
-  apply, blankReferee, check, clock, DEFAULT_SETTINGS, initialState, OPEN_CONDS, refereeCounts, slotOptions, splitTeams, standbySlot, scoringSlot, teamsAt,
+  apply, blankReferee, check, clock, confirmInfo, DEFAULT_SETTINGS, initialState, OPEN_CONDS, refereeCounts, slotOptions, splitTeams, standbySlot, scoringSlot, teamsAt,
   type Action, type Panel, type State,
 } from '../packages/shared/src/index.ts';
 import { Live } from '../apps/server/src/live.ts';
@@ -89,7 +89,7 @@ const chairChanged = new Set<string>();
 const fought = new Map<string, { court: number; start: number; end: number; panel: Panel | null; confirmedAt: number | null; label: string; sides: string[] }>();
 const problems: string[] = [];
 const note = (s: string) => { if (problems.length < 60) problems.push(`${clock(now)} ${s}`); };
-let maxTick = 0, waits = 0, alertsSeen = 0, unfixed = 0, handovers = 0;
+let maxTick = 0, waits = 0, alertsSeen = 0, unfixed = 0, handovers = 0, byHand = 0;
 const alertKinds = new Map<string, number>(), seenAlert = new Set<string>();
 const absentAt = new Map<string, [number, number]>(); // referee -> [from, to) not to be newly confirmed
 
@@ -145,6 +145,19 @@ async function step() {
     } else unfixed++;
   }
   const plan = live.plan!;
+  // Court Flow out of reach: the chair confirms by hand the bouts about to start (the 確定する button).
+  // The chair sees what is being fought: on each court, while fewer than `confirmAt` confirmed bouts are left
+  // to fight, the next proposal is confirmed.
+  if (!live.feed.ok) {
+    live.plan!.courts.forEach(list => {
+      const left = () => live.plan!.courts[list[0]?.bout.court ?? 0].filter(v => v.status === 'confirmed' && fought.get(v.bout.id)?.end !== undefined ? fought.get(v.bout.id)!.end === Infinity : v.status === 'confirmed').length;
+      while (left() < rf.settings.confirmAt) {
+        const v = live.plan!.courts[list[0]?.bout.court ?? 0].find(x => x.status === 'proposed');
+        if (!v || !rfDo({ t: 'confirmed', bout: v.bout.id, info: confirmInfo(v, { day: live.feed.day, now }) }, true)) break;
+        byHand++; live.refresh();
+      }
+    });
+  }
   // Scripted chair choices: at 10:00 a pin on court 3's fifth bout; at 10:10 a change on court 2's second.
   if (now === H(10)) { const v = plan.courts[2][4]; if (v && v.status === 'proposed') rfDo({ t: 'slot', bout: v.bout.id, slot: 'J1', ref: 'r43' }, true); }
   if (now === H(10, 10)) {
@@ -164,7 +177,7 @@ async function step() {
       if (now < first.start - 600) continue; // not before its time
       r = running[c] = { id: first.id, start: now, end: now + (first.event === 'P' ? 150 : dur()), perf: first.performers };
       const conf = rf.confirmed[first.id];
-      if (!conf) note(`${first.label} starts without a confirmed panel`);
+      if (!conf) note(`${first.label} starts without a confirmed panel${live.feed.ok ? '' : ` (on screen for court ${c + 1}: ${live.plan!.courts[c]?.map(v => `${v.bout.label}${v.status === 'confirmed' ? '*' : ''}${fought.get(v.bout.id)?.end === Infinity ? '(now)' : fought.has(v.bout.id) ? '(done)' : ''}`).join(' ')})`}`);
       fought.set(first.id, { court: c, start: now, end: Infinity, panel: conf ? { ...conf.panel } : null, confirmedAt: firstPanel.get(first.id)?.at ?? null, label: first.label, sides: first.sides.map(x => x.entry!) });
       // Rules, with the real competitors.
       if (conf) {
@@ -267,6 +280,7 @@ const perCourt = [...Array(COURTS).keys()].map(c => {
 out.push(`most bouts in a row on one court: ${perCourt.join(' / ')}`);
 out.push(`the chair acted ${chairActs} times (scripted ones included); alerts on bouts on now or next: ${alertsSeen}, with nobody free to put in: ${unfixed}`);
 if (MODE === 'court') out.push(`places filled by the court's morning team while its afternoon team was still busy: ${handovers}`);
+out.push(`confirmed by hand while Court Flow was out of reach: ${byHand}`);
 out.push(`different alerts by kind: ${[...alertKinds].map(([k, n]) => `${k} ${n}`).join(', ') || 'none'}`);
 const released = Object.keys(rf.confirmed).length;
 out.push(`problems (${problems.length}):`);

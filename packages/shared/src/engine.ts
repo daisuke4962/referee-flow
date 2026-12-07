@@ -151,7 +151,7 @@ export function planDay(state: State, feed: Feed, prev: Record<string, Panel> = 
     };
     if (v.status === 'confirmed') { v.panel = { ...conf.panel }; v.changed = conf.changed; }
     else {
-      for (const slot of slotsFor(s, b.event)) v.panel[slot] = null;
+      for (const slot of slotsFor(s, b.event, b)) v.panel[slot] = null;
       const pins = state.pins[b.id] ?? {};
       for (const [slot, r] of Object.entries(pins)) if (slot in v.panel) { v.panel[slot] = r; v.pinned.push(slot); }
       toFill.push(v);

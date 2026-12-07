@@ -143,3 +143,25 @@ test('a bout run by hand is written in afterwards, counts, can be corrected and 
   assert.equal(n.r0.done, 0);
   assert.equal(replay([{ t: 'refereesAdded', source: 't', referees: s.referees }, { t: 'recorded', bout: 'hand|1', info: hand }]).skipped, 0);
 });
+
+test('kyorugi roles change by court and from a stage on; the last rule that fits counts', async () => {
+  const { DEFAULT_SETTINGS, checkSettings, kyorugiRoles } = await import('./settings.ts');
+  const { slotsFor } = await import('./panel.ts');
+  const s = { ...DEFAULT_SETTINGS, judges: 1, ta: 0, rj: 0, panelRules: [
+    { court: null, from: 'SF' as const, judges: 3, ta: 1, rj: 0 },
+    { court: 2, from: 'all' as const, judges: 2, ta: 0, rj: 1 },
+  ] };
+  assert.deepEqual(checkSettings(s), []);
+  assert.deepEqual(slotsFor(s, 'K', { court: 0, round: 'QF' }), ['CR', 'J1']);
+  assert.deepEqual(slotsFor(s, 'K', { court: 0, round: 'SF' }), ['CR', 'J1', 'J2', 'J3', 'TA']);
+  assert.deepEqual(slotsFor(s, 'K', { court: 0, round: '3rd' }), ['CR', 'J1', 'J2', 'J3', 'TA'], 'a bronze bout is the final');
+  assert.deepEqual(slotsFor(s, 'K', { court: 0, round: 'RR2' }), ['CR', 'J1'], 'a round robin has no stage');
+  // Court 3 (index 2) is below the semi-final rule, so it wins there, even in a final.
+  assert.deepEqual(kyorugiRoles(s, 2, 'F'), { judges: 2, ta: 0, rj: 1 });
+  assert.deepEqual(slotsFor(s, 'K'), ['CR', 'J1'], 'no court or round: the tournament\'s own');
+  assert.equal(slotsFor(s, 'P').length, 6, 'poomsae is not changed by these rules');
+  // A rule for everything is the tournament's own numbers; bad values are refused.
+  assert.deepEqual(checkSettings({ ...s, panelRules: [{ court: null, from: 'all', judges: 2, ta: 0, rj: 0 }] }).map(p => p.code), ['everything']);
+  assert.ok(checkSettings({ ...s, panelRules: [{ court: 0, from: 'SF', judges: 4, ta: 0, rj: 0 }] }).length);
+  assert.ok(checkSettings({ ...s, panelRules: [{ court: 0, from: 'X' as never, judges: 1, ta: 0, rj: 0 }] }).length);
+});

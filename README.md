@@ -1,0 +1,112 @@
+# Referee Flow for Taekwondo
+
+テコンドー大会の審判委員長が、審判員を試合ごとに配置するアプリです。登録した審判員から条件に合う組み合わせをアプリが提案し、委員長が確かめて決めます。決まった割り当ては、審判控室のモニターと審判員のスマホに番号で出ます。
+
+- **試合の進み具合は [Court Flow](https://github.com/daisuke4962/court-flow) から読み込みます。** Court Flow を使わない大会では、対戦表（Excel・CSV）を読み込んで進めます。
+- **会場の Wi-Fi だけで動きます。** インターネットもアカウントもいりません。
+- キョルギ（CR・J・TA・RJ）とプムセ（主審・審判員・待機の審判）の両方を扱います。
+- 非公式・練習寄りの大会のためのものです。Windows 用です。
+
+[English below](#english)
+
+---
+
+## はじめに：インストール
+
+1. [最新版のページ](https://github.com/daisuke4962/referee-flow/releases/latest)から `RefereeFlow-Setup-<版>.exe` をダウンロードして開きます（ほかの2つのファイルはアプリ自身が使うものです）。
+2. 「Windows によって PC が保護されました」と出たら、「詳細情報」→「実行」を押します。署名にはお金がかかるため署名をしておらず、最初の一度だけ出ます。
+3. デスクトップの **Referee Flow** から開きます。
+4. 初めて開いたとき、Windows が「ネットワークへのアクセスを許可しますか」と尋ねます。**「プライベート ネットワーク」にチェックを入れて許可**してください。許可しないと、モニターやスマホがつながりません。
+
+> 会場の Wi-Fi が「パブリック ネットワーク」になっていると、スマホからつながらないことがあります。Windows の設定 →「ネットワークとインターネット」→ その Wi-Fi のプロパティで「プライベート ネットワーク」に切り替えてください。
+
+Court Flow と同じパソコンで同時に使えます（Court Flow は 8790、Referee Flow は 8792 を使います）。Court Flow は、選手の国籍と審判向けの読み出しに対応した版（0.3.0 以降）が要ります。
+
+## 大会の準備（前日まで）
+
+左のメニューの下の方から進めます。
+
+1. **大会の設定**
+   - **大会の種類**：「公式大会」か「オープン大会」を選ぶと、下の設定がその形になります。そのあと一つずつ変えられます。
+     - 公式大会：試合ごとに委員長が決めます。国籍を「必ず」避け、モニターとスマホには番号だけを出します。
+     - オープン大会：審判をコートに固定し、何も避けません。番号と名前を出します。
+   - **割り当ての決め方**：「試合ごと」か「コート固定」か。コート固定では、各コートのコート長が自分のコートの役割を決めます。
+   - **種目と役割**：J の人数、TA と RJ を置くか、プムセの審判団の人数と待機の審判。**「コートや回戦で人数を変える」**で、たとえば準決勝から J を3人にできます。
+   - **避ける条件**：選手と同じ国籍・所属・地域の審判、同じ審判団の国籍の重なりを、それぞれ「必ず」「なるべく」「見ない」から選びます。
+   - **先の試合**：各コートで何試合先まで審判を入れておくか、何試合先で確定してモニターとスマホに出すか。
+   - **モニターとスマホの表示**：「番号だけ」か「番号と名前」か。
+2. **審判員の名簿**：名簿（Excel・CSV）を読み込むか、手で入れます。番号、名前（日本語とローマ字）、国籍（JPN などの3文字）、ランク、所属・地域、出る日と抜ける時間、しない役割を持てます。前の大会の名簿から引き継ぐこともできます。
+3. **コートの組**（コート固定のときだけ）：「自動で分ける」で、人数をそろえ国籍が偏らないように分けます。手で移すこともでき、午後から組を変えるなら時刻を入れて組を足します。
+4. **端末と画面**：スマホ用の QR コードを印刷して審判控室に貼っておけます。コート固定なら、コート長用の QR コード（鍵つき）も出ます。
+
+新しい大会は、右上の「大会の記録」→「新しい大会」で始めます。前の大会の記録はそのまま残ります。
+
+## 大会当日
+
+- **試合の読み込み先**：「当日の割り当て」→「試合の読み込み先」で、Court Flow のアドレスを入れます（同じパソコンなら `http://localhost:8790`）。Court Flow を使わない大会は、対戦表を読み込み、試合が終わるたびに「次の試合へ」を押します。
+- **当日の割り当て**：コートごとに、今の試合と先の試合の審判が並びます。アプリは各コートの先の試合を自動で埋め、決めた試合数より近づいた試合を**確定**します。確定した試合がモニターとスマホに出ます。
+  - 役割を押すと、全員の候補と、それぞれ気をつけること（国籍、時間の重なり、休憩中など）が出ます。確定前に選んだ人は 📌 で固定され、アプリは動かしません。
+  - 確定した試合を変えると、モニターとスマホに「変更」と出て、その審判員のスマホは音と振動で知らせます。
+  - 確定した試合で守れない条件が出たら（選手が決まった、審判が休憩に入った など）、上に赤く知らせます。
+- **出席と回数**：審判員ごとに「出席」「休憩中」「抜けた」を切り替えます。休憩中と抜けた人は、これからの試合に入りません。担当回数（役割ごと）も見られ、CSV に保存できます。
+- **モニター**：「端末と画面」→「このパソコンで開く」。パソコンに2台目の画面（テレビやプロジェクター）がつながっていれば、そちらに全画面で出ます。F11 で全画面の切り替え、Esc で戻ります。別のパソコンのブラウザで開くこともできます。
+- **審判員のスマホ**：QR コードを読み、自分の番号を入れると、次に入るコート・試合番号・役割と、あと何試合かが出ます。画面を開いたままにしておきます。
+- **コート長の端末**（コート固定のとき）：鍵つきの QR コードで開きます。自分のコートの試合の役割だけを変えたり確定したりできます。QR コードを人に見せてしまったら、「鍵を作り直す」で古い QR コードを使えなくできます。
+
+### Court Flow とつながらないとき・アプリで確定できないとき
+
+- Court Flow とつながらないあいだは、試合が終わったかどうか分からないため、アプリは自分では確定しません。始まる試合は、案のカードの **「確定する」** で委員長が手で確定します。つながり直すと、終わった試合は自動で「終了」になります。
+- それでも間に合わないときは、紙で進めてかまいません。紙で進めた試合は、あとで **「試合の記録」→「手で進めた試合を記録する」** で、試合番号と役割ごとの番号を書き入れると担当回数に入ります。終わった試合の審判の直しも「試合の記録」でできます。
+
+## 記録
+
+- 大会の記録は `%APPDATA%\Referee Flow\data` にあります（メニューの「記録のフォルダ」）。変更のたびにすぐディスクに書かれるので、パソコンやアプリが止まっても、開き直せば止まる前の状態に戻ります。
+- アプリを更新しても記録は消えません。
+
+## 更新
+
+インターネットにつながっていれば、起動したときに新しい版がないか確かめ、あれば尋ねます。**勝手にダウンロードはしません。** 大会の最中なら「あとで」を選んでください。次に開いたときにまた尋ねます。メニューの「更新を確認」からも確かめられます。
+
+## 困ったとき
+
+- **「ポート 8792 が使われています」**：Referee Flow がもう一つ動いています。そちらを閉じてください。
+- **スマホやモニターがつながらない**：本部のパソコンと同じ Wi-Fi か、ファイアウォールで「プライベート ネットワーク」を許可したか、Wi-Fi が「パブリック」になっていないかを確かめます。「端末と画面」でアドレスが複数あるときは、会場の Wi-Fi のものを選びます。
+- **「Court Flow につながりません」**：Court Flow が開いているか、「試合の読み込み先」のアドレスが合っているかを確かめます。
+- **「この Court Flow は審判の割り当てに対応していません」**：Court Flow を新しい版にしてください。
+- **開かない・おかしい**：メニューの「ログ」を開いて、その内容を添えて知らせてください。
+
+---
+
+<a id="english"></a>
+
+## English
+
+Referee Flow places referees bout by bout at a taekwondo tournament. The referee committee chair keeps a roster; the app proposes panels that keep the tournament's conditions, and the chair checks and decides. Confirmed panels appear by roster number on the referee room's monitor and on each referee's phone. The bouts and their progress come from [Court Flow](https://github.com/daisuke4962/court-flow) over the venue's network, or from a bout sheet (Excel/CSV) moved on by hand. Kyorugi (CR, J, TA, RJ) and poomsae (referee, judges, standby judges). No account and no internet needed. Made for unofficial and practice-minded tournaments. Windows only.
+
+**Install.** Download `RefereeFlow-Setup-<version>.exe` from the [latest release](https://github.com/daisuke4962/referee-flow/releases/latest) and run it. The installer is not signed, so Windows SmartScreen warns the first time: choose "More info", then "Run anyway". On first start, **allow the app on private networks**, or the monitor and phones cannot connect. It runs beside Court Flow on the same PC (ports 8790 and 8792). It needs a Court Flow that sends nationalities and the referee feed (0.3.0 or later).
+
+**Before the day:** tournament settings (official or open, per-bout or court-fixed placement, roles, with different numbers by court or from a round on, the conditions and how strictly each is kept, how far ahead to plan and confirm, numbers only or with names), the roster (from a sheet, by hand, or from an earlier tournament), court teams (court-fixed mode), and the QR codes under "Devices and screens".
+
+**On the day:** point "Assignments today" at Court Flow (or load a bout sheet). The app fills each court's coming bouts and confirms them as they come close; tap a role to see every candidate and what speaks against them. Confirmed changes show as "Changed" on the screens, and the referee's phone sounds and vibrates. Attendance (here, on a break, gone) and counts per role are on "Attendance and counts", with a CSV. The monitor opens full screen on a second display from "Open on this PC". Referees scan the phone QR code and enter their number. In court-fixed mode, each court chief opens their court with a keyed QR code; "Make a new key" shuts out old codes.
+
+**When the app cannot confirm.** While Court Flow is out of reach the app confirms nothing by itself; the chair confirms bouts by hand with "Confirm" on their cards. If even that is not possible, run the bouts on paper and write them in afterwards under "Bout record" → "Record a bout run by hand", so they count.
+
+**Records** live in `%APPDATA%\Referee Flow\data` (menu: Record folder). Every change is on disk before it is confirmed, so a restart carries on where it stopped, and updates never touch the records. **Updates** are offered when the app starts with the internet available; nothing downloads unless you agree. **Trouble:** "Port 8792 is already in use" means another copy is running. If devices cannot connect, check the Wi-Fi and that the firewall allows the app on private networks. Otherwise, open the log from the menu and send it along.
+
+## Running from source
+
+Needs [Node.js](https://nodejs.org/) 22.18 or later (the tests run TypeScript directly).
+
+```
+npm install
+npm run build
+npm start            # the server alone, on http://localhost:8792/
+npm run desktop      # the desktop app
+npm run dist         # the installer, in apps/desktop/release/upload
+npm test
+npm run daysim       # a whole simulated day against Court Flow (its folder must sit next to this one)
+```
+
+## Licence
+
+MIT (see `LICENSE`).

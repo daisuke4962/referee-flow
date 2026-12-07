@@ -26,6 +26,42 @@ export interface Conditions {
 }
 export const CONDITIONS = ['natAthlete', 'natPanel', 'clubAthlete', 'regionAthlete'] as const satisfies readonly (keyof Conditions)[];
 
+/** A stage of an elimination bracket, from which a rule applies: every bout, or from the quarter-finals, semi-finals or final on. */
+export type Stage = 'all' | 'QF' | 'SF' | 'F';
+export const STAGES: readonly Stage[] = ['all', 'QF', 'SF', 'F'];
+
+/**
+ * Kyorugi roles that differ from the tournament's own on one court, from a stage on, or both (three
+ * judges from the semi-finals, say). When several rules fit a bout, the last one counts.
+ */
+export interface PanelRule {
+  /** Court from 0; null: every court. */
+  court: number | null;
+  from: Stage;
+  judges: number;
+  ta: number;
+  rj: number;
+}
+
+/** How far into the bracket a round is: 0 for early rounds, a round robin and poomsae. A bronze bout counts as the final. */
+export function stageOf(round: string): number {
+  if (round === 'F' || round === '3rd') return 3;
+  if (round === 'SF') return 2;
+  if (round === 'QF') return 1;
+  return 0;
+}
+
+/** The kyorugi roles for a bout on a court in a round: the tournament's, changed by the last rule that fits. */
+export function kyorugiRoles(s: Settings, court: number | null, round: string): { judges: number; ta: number; rj: number } {
+  let out = { judges: s.judges, ta: s.ta, rj: s.rj };
+  for (const r of s.panelRules ?? []) {
+    if (r.court !== null && r.court !== court) continue;
+    if (stageOf(round) < STAGES.indexOf(r.from)) continue;
+    out = { judges: r.judges, ta: r.ta, rj: r.rj };
+  }
+  return out;
+}
+
 export interface Settings {
   name: string;
   venue: string;
@@ -38,6 +74,8 @@ export interface Settings {
   judges: number;
   ta: number;
   rj: number;
+  /** Changes to the kyorugi roles by court or stage. */
+  panelRules: PanelRule[];
   /** Poomsae: the panel in all (the referee and the judges): 3, 5 or 7. Standby judges 0–2. */
   panel: number;
   standby: number;
@@ -60,7 +98,7 @@ export const DEFAULT_SETTINGS: Settings = {
   name: '', venue: '',
   kind: 'official', mode: 'bout',
   kyorugi: true, poomsae: false,
-  judges: 3, ta: 1, rj: 1,
+  judges: 3, ta: 1, rj: 1, panelRules: [],
   panel: 5, standby: 1, poomsaeBy: 'category',
   conds: OFFICIAL_CONDS,
   ahead: 5, confirmAt: 3,
@@ -97,6 +135,12 @@ export function checkSettings(s: Settings): Problem[] {
   if (!isInt(s.judges, 1, 3)) p('judges', 'invalid');
   if (!isInt(s.ta, 0, 1)) p('ta', 'invalid');
   if (!isInt(s.rj, 0, 1)) p('rj', 'invalid');
+  if (!Array.isArray(s.panelRules) || s.panelRules.length > 20) p('panelRules', 'invalid');
+  else s.panelRules.forEach((r, i) => {
+    if (!r || typeof r !== 'object' || !(r.court === null || isInt(r.court, 0, 49)) || !STAGES.includes(r.from)
+      || !isInt(r.judges, 1, 3) || !isInt(r.ta, 0, 1) || !isInt(r.rj, 0, 1)) p(`panelRules${i}`, 'invalid');
+    else if (r.court === null && r.from === 'all') p(`panelRules${i}`, 'everything');
+  });
   if (![3, 5, 7].includes(s.panel)) p('panel', 'invalid');
   if (!isInt(s.standby, 0, 2)) p('standby', 'invalid');
   if (s.poomsaeBy !== 'category' && s.poomsaeBy !== 'court') p('poomsaeBy', 'invalid');

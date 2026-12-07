@@ -12,8 +12,10 @@
     "dev": "concurrently -n server,web -c blue,magenta \"npm run dev -w apps/server\" \"npm run dev -w apps/web\"",
     "build": "npm run build -w apps/web",
     "start": "npm run start -w apps/server",
+    "desktop": "npm run build && npm run start -w apps/desktop",
+    "dist": "npm run build && npm run dist -w apps/desktop",
     "test": "node --test packages/shared/src/*.test.ts apps/server/src/*.test.ts",
-    "check": "tsc -p apps/web/tsconfig.json && tsc -p apps/server/tsconfig.json",
+    "check": "tsc -p apps/web/tsconfig.json && tsc -p apps/server/tsconfig.json && tsc -p apps/desktop/tsconfig.json",
     "daysim": "tsx tools/daysim.mts"
   },
   "devDependencies": {

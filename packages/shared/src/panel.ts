@@ -1,7 +1,7 @@
 // The places in a bout's panel ("slots") and what the record keeps about the day: confirmed panels,
 // the chair's changes, attendance and court teams.
 import type { Role } from './referees.ts';
-import type { Settings } from './settings.ts';
+import { kyorugiRoles, type Settings } from './settings.ts';
 
 /**
  * Kyorugi: CR, J1–J3, TA, RJ. Poomsae: PR (the panel's referee), P1–P6 (judges), S1–S2 (standby judges,
@@ -13,9 +13,11 @@ export const SLOT = /^(CR|J[1-3]|TA|RJ|PR|P[1-6]|S[12])$/;
 /** Slot -> referee id, or null when nobody could be placed (shown red). */
 export type Panel = Record<Slot, string | null>;
 
-export function slotsFor(s: Settings, event: 'K' | 'P'): Slot[] {
+/** The slots of a bout; for kyorugi, on its court and in its round when the settings change them there. */
+export function slotsFor(s: Settings, event: 'K' | 'P', where: { court: number | null; round: string } = { court: null, round: '' }): Slot[] {
   if (event === 'K') {
-    return ['CR', ...Array.from({ length: s.judges }, (_, i) => `J${i + 1}`), ...(s.ta ? ['TA'] : []), ...(s.rj ? ['RJ'] : [])];
+    const k = kyorugiRoles(s, where.court, where.round);
+    return ['CR', ...Array.from({ length: k.judges }, (_, i) => `J${i + 1}`), ...(k.ta ? ['TA'] : []), ...(k.rj ? ['RJ'] : [])];
   }
   return ['PR', ...Array.from({ length: s.panel - 1 }, (_, i) => `P${i + 1}`), ...Array.from({ length: s.standby }, (_, i) => `S${i + 1}`)];
 }

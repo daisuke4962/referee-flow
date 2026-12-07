@@ -18,7 +18,7 @@ export function PresencePage({ t, lang, reply, act, liveV }: { t: T; lang: Lang;
   const [q, setQ] = useState('');
   const [only, setOnly] = useState<Presence | ''>('');
   const [err, setErr] = useState('');
-  const roles: Role[] = [...(s.settings.kyorugi ? KYORUGI_ROLES.filter(r => (r !== 'TA' || s.settings.ta) && (r !== 'RJ' || s.settings.rj)) : []), ...(s.settings.poomsae ? POOMSAE_ROLES : [])];
+  const roles: Role[] = [...(s.settings.kyorugi ? KYORUGI_ROLES.filter(r => (r !== 'TA' || s.settings.ta || s.settings.panelRules.some(x => x.ta)) && (r !== 'RJ' || s.settings.rj || s.settings.panelRules.some(x => x.rj))) : []), ...(s.settings.poomsae ? POOMSAE_ROLES : [])];
   const pres = (id: string): Presence => s.presence[id]?.presence ?? 'in';
   const k = q.normalize('NFKC').trim().toLowerCase();
   const shown = s.referees.filter(r => (!only || pres(r.id) === only)

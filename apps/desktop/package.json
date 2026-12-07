@@ -1,0 +1,21 @@
+{
+  "name": "@referee-flow/desktop",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Referee Flow for Taekwondo: the chair's program, packaged so it runs without Node.",
+  "main": "build/main.cjs",
+  "scripts": {
+    "bundle": "node bundle.mjs",
+    "check": "tsc -p tsconfig.json",
+    "start": "node bundle.mjs && electron .",
+    "dist": "node bundle.mjs && electron-builder --win nsis --publish never && node collect.mjs"
+  },
+  "devDependencies": {
+    "electron": "44.4.5",
+    "electron-builder": "^26.15.3",
+    "electron-updater": "^6.8.9",
+    "esbuild": "^0.28.2"
+  },
+  "productName": "Referee Flow",
+  "author": "Referee Flow"
+}

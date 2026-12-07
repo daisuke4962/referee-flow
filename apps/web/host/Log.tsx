@@ -109,7 +109,7 @@ function RecordDialog({ t, en, reply, refs, id, dayN, courtsN, defCourt, act, on
   const [label, setLabel] = useState(old?.label ?? `${defCourt + 1}-`);
   const [event, setEvent] = useState<'K' | 'P'>(old?.event ?? (s.settings.kyorugi ? 'K' : 'P'));
   const [time, setTime] = useState(hhmm(old?.done ?? nowSec()));
-  const slots: Slot[] = old ? Object.keys(old.panel) : slotsFor(s.settings, event);
+  const slots: Slot[] = old ? Object.keys(old.panel) : slotsFor(s.settings, event, { court, round: '' });
   const byNo = useMemo(() => new Map(s.referees.map(r => [String(r.no), r])), [s.referees]);
   const [nos, setNos] = useState<Record<Slot, string>>(() => Object.fromEntries(
     Object.entries(old?.panel ?? {}).map(([k, r]) => [k, r ? String(refs.get(r)?.no ?? '') : '']),

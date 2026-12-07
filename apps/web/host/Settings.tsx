@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
-  checkDays, checkSettings, CONDITIONS, kindPreset, STRENGTHS,
-  type Day, type Settings, type StateReply, type Strength,
+  checkDays, checkSettings, CONDITIONS, kindPreset, STAGES, STRENGTHS,
+  type Day, type PanelRule, type Settings, type Stage, type StateReply, type Strength,
 } from '@referee-flow/shared';
 import { failText, type Act } from '../src/api.ts';
 import type { Key, T } from '../src/i18n.ts';
@@ -20,6 +20,50 @@ export function Choice<V extends string | number>({ value, options, onChange, la
         <button key={String(o.v)} type="button" role="radio" aria-checked={value === o.v} disabled={o.disabled}
           className={value === o.v ? 'on' : ''} onClick={() => onChange(o.v)}>{o.label}</button>
       ))}
+    </div>
+  );
+}
+
+const STAGE_KEY: Record<Stage, Key> = { all: 'stageAll', QF: 'stageQF', SF: 'stageSF', F: 'stageF' };
+
+/** Kyorugi roles changed on a court or from a stage on: one row per rule, the lower rows counting first. */
+function PanelRules({ t, s, set, bad }: { t: T; s: Settings; set: (p: Partial<Settings>) => void; bad: (i: number) => string | null }) {
+  const rules = s.panelRules;
+  const put = (i: number, p: Partial<PanelRule>) => set({ panelRules: rules.map((r, k) => (k === i ? { ...r, ...p } : r)) });
+  const courts = Math.max(10, ...rules.map(r => (r.court ?? 0) + 1));
+  return (
+    <div className="rules">
+      <b>{t('rulesTitle')}</b>
+      {rules.map((r, i) => (
+        <div key={i} className="row rule">
+          <select className="field mini" value={r.court ?? ''} aria-label={t('bfCourt')} onChange={e => put(i, { court: e.target.value === '' ? null : +e.target.value })}>
+            <option value="">{t('rulesAllCourts')}</option>
+            {Array.from({ length: courts }, (_, c) => <option key={c} value={c}>{t('courtN', { n: c + 1 })}</option>)}
+          </select>
+          <select className="field mini" value={r.from} aria-label={t('bfRound')} onChange={e => put(i, { from: e.target.value as Stage })}>
+            {STAGES.map(x => <option key={x} value={x}>{t(STAGE_KEY[x])}</option>)}
+          </select>
+          <span className="rolename">J</span>
+          <select className="field mini" value={r.judges} aria-label="J" onChange={e => put(i, { judges: +e.target.value })}>
+            {[1, 2, 3].map(v => <option key={v} value={v}>{t('people', { n: v })}</option>)}
+          </select>
+          <span className="rolename">TA</span>
+          <select className="field mini" value={r.ta} aria-label="TA" onChange={e => put(i, { ta: +e.target.value })}>
+            <option value={0}>{t('none')}</option><option value={1}>{t('people', { n: 1 })}</option>
+          </select>
+          <span className="rolename">RJ</span>
+          <select className="field mini" value={r.rj} aria-label="RJ" onChange={e => put(i, { rj: +e.target.value })}>
+            <option value={0}>{t('none')}</option><option value={1}>{t('people', { n: 1 })}</option>
+          </select>
+          <button type="button" className="btn sm" onClick={() => set({ panelRules: rules.filter((_, k) => k !== i) })}>{t('remove')}</button>
+          {bad(i) && <span className="err-text small">{bad(i)}</span>}
+        </div>
+      ))}
+      <div className="row">
+        <button type="button" className="btn sm" disabled={rules.length >= 20}
+          onClick={() => set({ panelRules: [...rules, { court: null, from: 'SF', judges: 3, ta: s.ta, rj: s.rj }] })}>{t('rulesAdd')}</button>
+      </div>
+      <p className="help">{t('rulesHelp')}</p>
     </div>
   );
 }
@@ -156,6 +200,10 @@ export function SettingsPage({ t, reply, act, onDirty }: { t: T; reply: StateRep
                 <Choice value={s.rj} label={t('roleRJ')} onChange={rj => set({ rj })} options={[{ v: 0, label: t('none') }, { v: 1, label: t('people', { n: 1 }) }]} />
               </div>
               <p className="help">{t('perBout', { n: perBout })} {t('kyorugiRolesHelp')}</p>
+              <PanelRules t={t} s={s} set={set} bad={i => {
+                const p = problems.find(x => x.field === `panelRules${i}`);
+                return p ? t(p.code === 'everything' ? 'rulesEverything' : 'rulesInvalid') : null;
+              }} />
             </div>
           )}
 
@@ -176,7 +224,6 @@ export function SettingsPage({ t, reply, act, onDirty }: { t: T; reply: StateRep
               <p className="help">{t(s.poomsaeBy === 'category' ? 'byCategoryHelp' : 'byCourtHelp')}</p>
             </div>
           )}
-          <p className="help">{t('perCourtLater')}</p>
         </div>
       </section>
 

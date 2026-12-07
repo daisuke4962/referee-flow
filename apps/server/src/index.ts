@@ -352,7 +352,9 @@ wss.on('connection', (ws, req) => {
 function onServerError(err: NodeJS.ErrnoException) {
   if (err.code === 'EADDRINUSE') console.error(`Port ${PORT} is already in use. Another Referee Flow is probably still running.`);
   else console.error(err);
-  process.exit(1);
+  // The desktop shell shows it in a window; from the source tree it ends here.
+  const fatal = (globalThis as { __rfFatal?: (e: Error) => void }).__rfFatal;
+  if (fatal) fatal(err); else process.exit(1);
 }
 server.on('error', onServerError);
 wss.on('error', onServerError);

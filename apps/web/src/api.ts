@@ -2,7 +2,7 @@
 // Every change names the rev it was made from; if someone else changed the tournament first, the
 // server refuses it as stale and sends the current state, which the page then shows.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Action, ErrorReply, FilesReply, LearnedReply, Push, Refusal, RosterReply, SheetsReply, StateReply } from '@referee-flow/shared';
+import type { Action, ErrorReply, FilesReply, LearnedReply, LiveReply, Push, Refusal, RosterReply, SheetsReply, StateReply } from '@referee-flow/shared';
 
 export class ApiError extends Error {
   constructor(readonly reply: ErrorReply, readonly status: number) { super(reply.error); }
@@ -38,6 +38,7 @@ export const api = {
   files: () => call<FilesReply>('/api/files'),
   newFile: (keepSettings: boolean, keepRoster: boolean) => call<StateReply>('/api/files/new', { keepSettings, keepRoster }),
   openFile: (file: string) => call<StateReply>('/api/files/open', { file }),
+  live: () => call<LiveReply>('/api/live'),
   rosterOf: (file: string) => call<RosterReply>(`/api/files/roster?file=${encodeURIComponent(file)}`),
   learned: () => call<LearnedReply>('/api/import/learned'),
   learn: (learned: LearnedReply['learned']) => call<LearnedReply>('/api/import/learned', { learned }),
@@ -71,6 +72,8 @@ export type Connection = 'connecting' | 'online' | 'offline';
 export function useTournament() {
   const [reply, setReply] = useState<StateReply | null>(null);
   const [conn, setConn] = useState<Connection>('connecting');
+  /** Bumped by the server whenever the day's plan moved: pages showing it fetch it again. */
+  const [liveV, setLiveV] = useState(0);
   const latest = useRef<StateReply | null>(null);
   const set = useCallback((r: StateReply) => { latest.current = r; setReply(r); }, []);
 
@@ -91,6 +94,7 @@ export function useTournament() {
           const m = JSON.parse(ev.data) as Push;
           const cur = latest.current;
           if (m.t === 'changed' && (!cur || cur.rev !== m.rev || cur.file !== m.file)) refresh();
+          if (m.t === 'live') setLiveV(m.v);
         } catch { /* ignore */ }
       };
       ws.onclose = () => {
@@ -116,7 +120,18 @@ export function useTournament() {
     }
   }, [set]);
 
-  return { reply, conn, act, set, refresh };
+  return { reply, conn, act, set, refresh, liveV };
+}
+
+/** The day's bouts and plan, fetched again when the server says it moved or the record changed. */
+export function useLive(liveV: number, rev: number, file: string) {
+  const [live, setLive] = useState<LiveReply | null>(null);
+  useEffect(() => {
+    let stopped = false;
+    api.live().then(r => { if (!stopped) setLive(r); }, () => {});
+    return () => { stopped = true; };
+  }, [liveV, rev, file]);
+  return live;
 }
 
 export type Act = (...a: Action[]) => Promise<void>;

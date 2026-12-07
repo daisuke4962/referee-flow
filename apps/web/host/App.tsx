@@ -4,9 +4,15 @@ import { LANG_NAMES, useLang, type Key, type Lang } from '../src/i18n.ts';
 import { SettingsPage } from './Settings.tsx';
 import { RosterPage } from './Roster.tsx';
 import { Records } from './Records.tsx';
+import { DayPage } from './Day.tsx';
+import { PresencePage } from './Presence.tsx';
+import { TeamsPage } from './Teams.tsx';
 
-type Page = 'settings' | 'roster';
+type Page = 'day' | 'presence' | 'teams' | 'settings' | 'roster';
 const PAGES: { id: Page; label: Key }[] = [
+  { id: 'day', label: 'navDay' },
+  { id: 'presence', label: 'navPresence' },
+  { id: 'teams', label: 'navTeams' },
   { id: 'settings', label: 'navSettings' },
   { id: 'roster', label: 'navRoster' },
 ];
@@ -14,7 +20,7 @@ const PAGES: { id: Page; label: Key }[] = [
 export function App() {
   const { t, lang, setLang } = useLang();
   const tour = useTournament();
-  const [page, setPage] = useState<Page>(() => PAGES.find(p => location.hash === `#${p.id}`)?.id ?? 'settings');
+  const [page, setPage] = useState<Page>(() => PAGES.find(p => location.hash === `#${p.id}`)?.id ?? 'day');
   const [records, setRecords] = useState(false);
   // A page with unsaved edits says so here, so the app can warn before they are lost.
   const [dirty, setDirty] = useState(false);
@@ -51,7 +57,7 @@ export function App() {
       <div className="layout">
         <nav className="side">
           <div className="sideinner">
-            {PAGES.map(p => (
+            {PAGES.filter(p => p.id !== 'teams' || r?.state.settings.mode === 'court').map(p => (
               <button key={p.id} className={`navbtn${page === p.id ? ' on' : ''}`} onClick={() => go(p.id)}>
                 {t(p.label)}
                 {p.id === 'roster' && r && r.state.referees.length > 0 && <span className="navcount">{r.state.referees.length}</span>}
@@ -62,8 +68,11 @@ export function App() {
         </nav>
         <main className="content">
           {!r ? null
-            : page === 'settings' ? <SettingsPage key={r.file} t={t} reply={r} act={tour.act} onDirty={setDirty} />
-            : <RosterPage key={r.file} t={t} lang={lang} reply={r} act={tour.act} />}
+            : page === 'day' ? <DayPage key={r.file} t={t} lang={lang} reply={r} act={tour.act} liveV={tour.liveV} />
+            : page === 'presence' ? <PresencePage key={r.file} t={t} lang={lang} reply={r} act={tour.act} liveV={tour.liveV} />
+            : page === 'teams' && r.state.settings.mode === 'court' ? <TeamsPage key={r.file} t={t} lang={lang} reply={r} act={tour.act} liveV={tour.liveV} onDirty={setDirty} />
+            : page === 'roster' ? <RosterPage key={r.file} t={t} lang={lang} reply={r} act={tour.act} />
+            : <SettingsPage key={r.file} t={t} reply={r} act={tour.act} onDirty={setDirty} />}
         </main>
       </div>
       {records && (

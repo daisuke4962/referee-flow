@@ -7,11 +7,14 @@
 //   GET  /api/files/roster?file=   -> RosterReply (another tournament's referees, read only)
 //   POST /api/import/read?name=<file name>  (the file's bytes)  -> SheetsReply
 //   GET  /api/import/learned       -> LearnedReply      POST the same to add to it
-//   WS   /ws  server -> page: { t: 'changed', rev } after every change, so other open pages fetch it
+//   GET  /api/live                 -> LiveReply (the bouts read, and the referees placed in them)
+//   WS   /ws  server -> page: { t: 'changed', rev } after every change, { t: 'live', v } when the plan moved
 import type { Action, Refusal, State } from './state.ts';
 import type { Field } from './import.ts';
 import type { Day } from './settings.ts';
 import type { Referee } from './referees.ts';
+import type { Feed } from './feed.ts';
+import type { DayPlan } from './engine.ts';
 
 export interface StateReply {
   app: string;          // version
@@ -42,4 +45,7 @@ export interface RosterReply { referees: Referee[]; days: Day[] }
 export interface FileInfo { file: string; name: string; startedAt: string; current: boolean; referees: number }
 export interface FilesReply { files: FileInfo[] }
 
-export type Push = { t: 'changed'; rev: number; file: string };
+export type Push = { t: 'changed'; rev: number; file: string } | { t: 'live'; v: number };
+
+/** The day: the bouts as last read, and the plan made from them (null before the first read). */
+export interface LiveReply { v: number; rev: number; feed: Feed; plan: DayPlan | null }

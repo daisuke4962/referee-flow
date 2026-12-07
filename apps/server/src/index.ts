@@ -12,11 +12,12 @@ import { fileURLToPath } from 'node:url';
 import {
   apply, check, FIELDS, initialState, replay,
   type Action, type ActRequest, type ErrorCode, type ErrorReply, type Field, type FilesReply, type LearnedReply, type Push,
-  type RosterReply, type SheetsReply, type State, type StateReply,
+  type LiveReply, type RosterReply, type SheetsReply, type State, type StateReply,
 } from '@referee-flow/shared';
 import { Store, readOther } from './store.ts';
 import { readSheets, SheetReadError } from './sheet.ts';
 import { isLoopback } from './net.ts';
+import { Live } from './live.ts';
 
 const PORT = Number(process.env.RF_PORT || process.env.PORT || 8792);
 // Bundled into the desktop app there is no import.meta; everything it needs comes from the environment.
@@ -80,27 +81,51 @@ const fail = (res: Response, status: number, error: ErrorCode, extra: Omit<Error
 app.get('/api/health', (_req, res) => { res.json({ ok: true, app: APP_VERSION }); });
 app.get('/api/state', (_req, res) => { res.json(reply()); });
 
-/** Checks, writes and applies one action; false (with the refusal sent) if it did not go in. */
-function commit(res: Response, action: Action): boolean {
+/** Checks, writes and applies one action: null when it went in, else why not. */
+function write(action: Action): { status: number; error: ErrorCode; refusal?: ReturnType<typeof check> } | null {
   const refusal = check(state, action);
-  if (refusal) { fail(res, 400, refusal.code, { refusal }); return false; }
+  if (refusal) return { status: 400, error: refusal.code, refusal };
   try {
     store.append(rev + 1, action);
   } catch (e) {
     console.error('record: write failed', e);
-    fail(res, 500, 'disk');
-    return false;
+    return { status: 500, error: 'disk' };
   }
   state = apply(state, action);
   rev++;
+  return null;
+}
+
+/** As write, for a page's request: false (with the refusal sent) if it did not go in. */
+function commit(res: Response, action: Action): boolean {
+  const w = write(action);
+  if (w) { fail(res, w.status, w.error, w.refusal ? { refusal: w.refusal } : {}); return false; }
   return true;
 }
+
+// ---------- the day ----------
+
+// The app's own decisions (confirming a bout, marking it ended) go into the record like the chair's.
+const live = new Live(() => state, a => {
+  const w = write(a);
+  if (w) console.warn('live: not recorded', a.t, w.error, w.refusal?.detail ?? '');
+  else broadcast();
+  return !w;
+}, () => {
+  const msg = JSON.stringify({ t: 'live', v: live.version } satisfies Push);
+  for (const ws of sockets) if (ws.readyState === WebSocket.OPEN) ws.send(msg);
+});
+app.get('/api/live', (_req, res) => {
+  res.json({ v: live.version, rev, feed: live.feed, plan: live.plan } satisfies LiveReply);
+});
 
 app.post('/api/act', (req: Request, res: Response) => {
   const body = req.body as Partial<ActRequest>;
   if (!body || typeof body.base !== 'number' || !body.action || typeof body.action !== 'object') return fail(res, 400, 'badRequest');
   if (body.base !== rev) return fail(res, 409, 'stale', { reply: reply() });
   if (!commit(res, body.action)) return;
+  // A change of link reads the bouts again; any other change is planned from the bouts already read.
+  if (body.action.t === 'link') void live.tick(); else live.refresh();
   res.json(reply());
   broadcast();
 });
@@ -136,6 +161,7 @@ app.post('/api/files/new', (req, res) => {
     const carried: Action[] = [];
     if (keepSettings) {
       carried.push({ t: 'settings', settings: { ...prev.settings, name: '', venue: '' } });
+      carried.push({ t: 'link', link: prev.link });
       carried.push({ t: 'days', days: prev.days.map(d => ({ ...d, date: '' })) });
     }
     if (keepRoster && prev.referees.length) {
@@ -151,6 +177,7 @@ app.post('/api/files/new', (req, res) => {
     console.error('record: could not start a new one', e);
     return fail(res, 500, 'disk');
   }
+  void live.tick();
   res.json(reply());
   broadcast();
 });
@@ -159,6 +186,7 @@ app.post('/api/files/open', (req, res) => {
   const name = String(req.body?.file ?? '');
   if (!store.open(name)) return fail(res, 404, 'notFound');
   load();
+  void live.tick();
   res.json(reply());
   broadcast();
 });
@@ -249,4 +277,5 @@ wss.on('error', onServerError);
 // This PC only until the court chiefs' devices and the phones come (no firewall question before then).
 server.listen(PORT, '127.0.0.1', () => {
   console.log(`Referee Flow ${APP_VERSION} on http://localhost:${PORT}/  data: ${DATA_DIR}`);
+  live.start();
 });

@@ -182,3 +182,61 @@ h2{font-size:18px;margin:0}
 .rolegrid .choice{justify-self:start}
 @media (max-width:900px){.rolegrid{grid-template-columns:auto 1fr}.rolegrid > span:nth-child(3n+2){display:none}}
 .table.conds .choice{flex-wrap:nowrap}
+
+/* The day: courts side by side, bout cards in each. */
+.content:has(.day),.content:has(.courts){max-width:none}
+.day{display:flex;flex-direction:column;gap:12px}
+.courts{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(280px,1fr);gap:12px;overflow-x:auto;padding-bottom:6px;align-items:start}
+.court{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.court h3{margin:0;font-size:16px}
+.bout{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:6px}
+.bout.proposed{border-style:dashed;background:#fbfcfe}
+.bout.proposed .sref{color:var(--muted)}
+.bout.now{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.bout.stale{opacity:.6}
+.bouthead{display:flex;gap:6px;align-items:baseline}
+.blabel{font-size:16px;font-variant-numeric:tabular-nums}
+.tag.st-locked{color:#fff;background:var(--ok)}
+.sides{display:flex;flex-direction:column;gap:2px}
+.sides > div{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.side{display:inline-block;width:10px;height:10px;border-radius:2px;flex:none}
+.side.blue{background:#2563eb}
+.side.red{background:#dc2626}
+.nat{display:inline-block;font-size:11px;font-weight:700;color:var(--fg);background:var(--soft);border:1px solid var(--line);border-radius:4px;padding:0 4px;margin-left:4px;font-family:ui-monospace,Consolas,monospace}
+.nat.dim{color:var(--muted);font-weight:400}
+.nat.dup{color:#6b4a00;background:#fff4d6;border-color:#f1d48a}
+.slots{display:flex;flex-direction:column;gap:2px}
+.slot{display:flex;gap:6px;align-items:center;text-align:left;padding:3px 6px;border-radius:6px;font-size:14px;border:1px solid transparent}
+.slot:hover{background:#f6f9ff;border-color:var(--line)}
+.slot .sname{width:26px;flex:none;font-weight:700;color:var(--muted);font-size:12px}
+.slot .sref{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.slot.bad{background:#fde8ea}
+.slot.bad .sname,.slot.bad .why{color:var(--bad)}
+.slot.soft .why{color:var(--warn)}
+.slot.changed{box-shadow:inset 3px 0 0 var(--warn)}
+.slot.standby .sname{font-style:italic}
+.slot .why{font-size:11px;font-weight:600;white-space:nowrap}
+.inrow{font-size:11px;font-weight:700;color:#6b4a00;background:#fff4d6;border-radius:4px;padding:0 4px;white-space:nowrap}
+.swaps{margin:0;padding-left:18px;color:var(--muted)}
+.feed{font-size:13px;font-weight:600;padding:4px 10px;border-radius:999px;background:var(--soft);color:var(--muted)}
+.feed.ok{background:#e3f5ea;color:#14532d}
+.feed.bad{background:#fde8ea;color:#8a1323}
+.alerts ul{margin:6px 0 0;padding-left:18px}
+.linkish{color:inherit;text-decoration:underline;text-align:left}
+.tag.badtag{color:#8a1323;background:#fde8ea}
+.tag.warnish{color:#6b4a00;background:#fff4d6}
+.table tr.on td{background:var(--accent-soft)}
+.radio{display:flex;gap:8px;align-items:center;font-weight:600;cursor:pointer}
+.indent{margin-left:26px;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.field.wide{width:min(420px,100%)}
+.field.mini{height:28px;width:auto;font-size:12px;padding:0 4px}
+.lbl.inline{flex-direction:row;align-items:center}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#fff}
+.seg button{padding:6px 12px;font-size:14px;border-right:1px solid var(--line);white-space:nowrap}
+.seg button:last-child{border-right:0}
+.seg button.on{background:var(--accent);color:#fff;font-weight:600}
+.seg.sm button{padding:3px 8px;font-size:12px}
+.seg button.on.pr-break{background:var(--warn)}
+.seg button.on.pr-out{background:var(--muted)}
+.court .members{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.court .members li{display:flex;gap:6px;align-items:center;background:var(--card);border-radius:6px;padding:3px 6px;font-size:14px}

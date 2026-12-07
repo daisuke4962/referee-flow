@@ -240,3 +240,9 @@ h2{font-size:18px;margin:0}
 .seg button.on.pr-out{background:var(--muted)}
 .court .members{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
 .court .members li{display:flex;gap:6px;align-items:center;background:var(--card);border-radius:6px;padding:3px 6px;font-size:14px}
+
+/* the bout record */
+.pslot{display:inline-block;margin-right:10px;white-space:nowrap}
+.recslots{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px}
+.recslots .sname{width:28px;flex:none;font-weight:700}
+.recslots .field.mini{width:64px;height:34px;font-size:15px;text-align:center}

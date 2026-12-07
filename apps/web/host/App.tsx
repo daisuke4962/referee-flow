@@ -7,10 +7,12 @@ import { Records } from './Records.tsx';
 import { DayPage } from './Day.tsx';
 import { PresencePage } from './Presence.tsx';
 import { TeamsPage } from './Teams.tsx';
+import { LogPage } from './Log.tsx';
 
-type Page = 'day' | 'presence' | 'teams' | 'settings' | 'roster';
+type Page = 'day' | 'log' | 'presence' | 'teams' | 'settings' | 'roster';
 const PAGES: { id: Page; label: Key }[] = [
   { id: 'day', label: 'navDay' },
+  { id: 'log', label: 'navLog' },
   { id: 'presence', label: 'navPresence' },
   { id: 'teams', label: 'navTeams' },
   { id: 'settings', label: 'navSettings' },
@@ -69,6 +71,7 @@ export function App() {
         <main className="content">
           {!r ? null
             : page === 'day' ? <DayPage key={r.file} t={t} lang={lang} reply={r} act={tour.act} liveV={tour.liveV} />
+            : page === 'log' ? <LogPage key={r.file} t={t} lang={lang} reply={r} act={tour.act} liveV={tour.liveV} />
             : page === 'presence' ? <PresencePage key={r.file} t={t} lang={lang} reply={r} act={tour.act} liveV={tour.liveV} />
             : page === 'teams' && r.state.settings.mode === 'court' ? <TeamsPage key={r.file} t={t} lang={lang} reply={r} act={tour.act} liveV={tour.liveV} onDirty={setDirty} />
             : page === 'roster' ? <RosterPage key={r.file} t={t} lang={lang} reply={r} act={tour.act} />

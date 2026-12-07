@@ -43,7 +43,17 @@ export type Action =
   /** A bout sheet, when there is no Court Flow: it replaces the one before. */
   | { t: 'sheetBouts'; source: string; bouts: DayBout[]; competitors: Record<string, Competitor> }
   /** The bout on now on a court (by the sheet) has ended: the next one comes up. */
-  | { t: 'sheetNext'; bout: string; at: number };
+  | { t: 'sheetNext'; bout: string; at: number }
+  /**
+   * A bout run by hand (on paper, while the app could not confirm it) written in afterwards, so it counts.
+   * Its id starts with "hand|"; it is ended from the start (info.done is set).
+   */
+  | { t: 'recorded'; bout: string; info: Confirmed }
+  /** A bout written in by hand taken out again (entered by mistake). */
+  | { t: 'unrecorded'; bout: string };
+
+/** Bouts written in by hand afterwards. */
+export const HAND = 'hand|';
 
 export type Link = { kind: 'courtflow'; url: string } | { kind: 'sheet' };
 export const DEFAULT_LINK: Link = { kind: 'courtflow', url: 'http://localhost:8790' };
@@ -190,6 +200,17 @@ export function check(s: State, a: Action): Refusal | null {
       if (new Set(a.bouts.map(b => b.id)).size !== a.bouts.length) return { code: 'invalid', detail: ['bouts:twice'] };
       return a.bouts.every(b => b && typeof b.id === 'string' && Number.isInteger(b.court) && b.court >= 0 && b.court < 50 && Number.isFinite(b.start))
         ? null : { code: 'invalid', detail: ['bouts:invalid'] };
+    case 'recorded': {
+      const c = a.info;
+      if (typeof a.bout !== 'string' || !a.bout.startsWith(HAND) || a.bout.length > 300 || s.confirmed[a.bout]) return { code: 'invalid', detail: ['bout:invalid'] };
+      if (!c || typeof c !== 'object' || !Number.isInteger(c.court) || c.court < 0 || c.court >= 50 || !Number.isFinite(c.start) || !Number.isFinite(c.end)
+        || (c.event !== 'K' && c.event !== 'P') || !Number.isInteger(c.dayN) || c.dayN < 1 || typeof c.label !== 'string' || !c.label.trim() || c.label.length > 40
+        || !Number.isFinite(c.at) || !Number.isFinite(c.done) || !Array.isArray(c.changed)) return { code: 'invalid', detail: ['info:invalid'] };
+      if (!Object.values(c.panel ?? {}).some(Boolean)) return { code: 'invalid', detail: ['panel:empty'] };
+      return panelProblem(s, c.panel);
+    }
+    case 'unrecorded':
+      return typeof a.bout === 'string' && a.bout.startsWith(HAND) && s.confirmed[a.bout] ? null : { code: 'invalid', detail: ['bout:invalid'] };
     case 'sheetNext':
       if (!s.sheet || !s.sheet.bouts.some(b => b.id === a.bout) || s.sheet.done.includes(a.bout) || !Number.isFinite(a.at)) return { code: 'invalid' };
       return null;
@@ -243,7 +264,8 @@ export function apply(s: State, a: Action): State {
     case 'slot': {
       const c = s.confirmed[a.bout];
       if (c) {
-        const changed = c.changed.includes(a.slot) ? c.changed : [...c.changed, a.slot];
+        // A change after the bout ended corrects the record; it is not news to show on the screens.
+        const changed = c.done !== null || c.changed.includes(a.slot) ? c.changed : [...c.changed, a.slot];
         return { ...s, confirmed: { ...s.confirmed, [a.bout]: { ...c, panel: { ...c.panel, [a.slot]: a.ref }, changed } } };
       }
       const { [a.slot]: _, ...rest } = s.pins[a.bout] ?? {};
@@ -268,6 +290,11 @@ export function apply(s: State, a: Action): State {
       ...(s.link.kind === 'sheet' ? { confirmed: openGone(s.confirmed, id => id.startsWith('sheet|')), pins: {} } : {}),
     };
     case 'sheetNext': return { ...s, sheet: { ...s.sheet!, done: [...s.sheet!.done, a.bout] } };
+    case 'recorded': return { ...s, confirmed: { ...s.confirmed, [a.bout]: { ...a.info, changed: [] } } };
+    case 'unrecorded': {
+      const { [a.bout]: _, ...confirmed } = s.confirmed;
+      return { ...s, confirmed };
+    }
   }
 }
 

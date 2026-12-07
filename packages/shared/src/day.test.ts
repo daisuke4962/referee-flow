@@ -111,3 +111,35 @@ test('court teams are split evenly, nationalities spread', () => {
   const jpn = t.map(c => c.filter(id => refs.find(r => r.id === id)!.nat === 'JPN').length);
   assert.ok(Math.max(...jpn) - Math.min(...jpn) <= 1, jpn.join());
 });
+
+test('a bout run by hand is written in afterwards, counts, can be corrected and taken out', () => {
+  const hand = info({ CR: 'r0', J1: 'r1', J2: null }, { label: '2-7', court: 1, done: 37000, at: 39000 });
+  let s = base();
+  // Only "hand|" ids, ended, with someone in the panel.
+  assert.ok(check(s, { t: 'recorded', bout: 'b9', info: hand }));
+  assert.ok(check(s, { t: 'recorded', bout: 'hand|1', info: { ...hand, done: null } }));
+  assert.ok(check(s, { t: 'recorded', bout: 'hand|1', info: { ...hand, panel: { CR: null } } }));
+  assert.ok(check(s, { t: 'recorded', bout: 'hand|1', info: { ...hand, label: ' ' } }));
+  assert.deepEqual(check(s, { t: 'recorded', bout: 'hand|1', info: { ...hand, panel: { CR: 'r0', J1: 'r0' } } })?.detail, ['ref:twice']);
+  s = run(s, { t: 'recorded', bout: 'hand|1', info: hand });
+  assert.ok(check(s, { t: 'recorded', bout: 'hand|1', info: hand }), 'not twice');
+  let n = refereeCounts(s);
+  assert.equal(n.r0.done, 1);
+  assert.equal(n.r1.roles.J, 1);
+  // Corrected later: an ended bout's change is not marked as news.
+  s = run(s, { t: 'slot', bout: 'hand|1', slot: 'J2', ref: 'r2' });
+  assert.deepEqual(s.confirmed['hand|1'].changed, []);
+  assert.equal(refereeCounts(s).r2.done, 1);
+  // A change of source leaves it alone; the live loop's 'done' and 'released' never take it.
+  s = run(s, { t: 'link', link: { kind: 'sheet' } });
+  assert.ok(s.confirmed['hand|1']);
+  assert.ok(check(s, { t: 'done', bouts: ['hand|1'], at: 1 }));
+  assert.ok(check(s, { t: 'released', bouts: ['hand|1'] }));
+  // Taken out; only hand-written bouts can be.
+  s = run(s, { t: 'confirmed', bout: 'b1', info: info({ CR: 'r3' }) });
+  assert.ok(check(s, { t: 'unrecorded', bout: 'b1' }));
+  s = run(s, { t: 'unrecorded', bout: 'hand|1' });
+  n = refereeCounts(s);
+  assert.equal(n.r0.done, 0);
+  assert.equal(replay([{ t: 'refereesAdded', source: 't', referees: s.referees }, { t: 'recorded', bout: 'hand|1', info: hand }]).skipped, 0);
+});

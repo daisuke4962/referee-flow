@@ -1,0 +1,22 @@
+{
+  "name": "referee-flow-taekwondo",
+  "private": true,
+  "version": "0.0.1",
+  "description": "Referee Flow for Taekwondo: the referee committee chair places referees bout by bout, from one PC on the venue's LAN.",
+  "license": "MIT",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -n server,web -c blue,magenta \"npm run dev -w apps/server\" \"npm run dev -w apps/web\"",
+    "build": "npm run build -w apps/web",
+    "start": "npm run start -w apps/server",
+    "test": "node --test packages/shared/src/*.test.ts apps/server/src/*.test.ts",
+    "check": "tsc -p apps/web/tsconfig.json && tsc -p apps/server/tsconfig.json"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "typescript": "^5.7.3"
+  }
+}

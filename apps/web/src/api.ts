@@ -2,7 +2,7 @@
 // Every change names the rev it was made from; if someone else changed the tournament first, the
 // server refuses it as stale and sends the current state, which the page then shows.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Action, ErrorReply, FilesReply, LearnedReply, LiveReply, Push, Refusal, RosterReply, SheetsReply, StateReply } from '@referee-flow/shared';
+import type { Action, DevicesReply, ErrorReply, FilesReply, LearnedReply, LiveReply, Push, Refusal, RosterReply, SheetsReply, StateReply } from '@referee-flow/shared';
 
 export class ApiError extends Error {
   constructor(readonly reply: ErrorReply, readonly status: number) { super(reply.error); }
@@ -33,12 +33,23 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
   return data as T;
 }
 
+/**
+ * A court chief's device uses the chair's pages for one court, through its own doors: the key from the
+ * QR code goes with every request, and the server lets it change only that court.
+ */
+let chief: { k: string; court: number } | null = null;
+export function setChief(k: string, court: number) { chief = { k, court }; }
+const chiefQ = () => (chief ? `?k=${encodeURIComponent(chief.k)}` : '');
+
 export const api = {
-  state: () => call<StateReply>('/api/state'),
+  state: () => call<StateReply>(chief ? `/api/chief/state${chiefQ()}` : '/api/state'),
+  act: (base: number, action: Action) => call<StateReply>(chief ? '/api/chief/act' : '/api/act', chief ? { base, action, ...chief } : { base, action }),
+  devices: () => call<DevicesReply>('/api/devices'),
+  newKey: () => call<DevicesReply>('/api/devices/newKey', {}),
   files: () => call<FilesReply>('/api/files'),
   newFile: (keepSettings: boolean, keepRoster: boolean) => call<StateReply>('/api/files/new', { keepSettings, keepRoster }),
   openFile: (file: string) => call<StateReply>('/api/files/open', { file }),
-  live: () => call<LiveReply>('/api/live'),
+  live: () => call<LiveReply>(chief ? `/api/chief/live${chiefQ()}` : '/api/live'),
   rosterOf: (file: string) => call<RosterReply>(`/api/files/roster?file=${encodeURIComponent(file)}`),
   learned: () => call<LearnedReply>('/api/import/learned'),
   learn: (learned: LearnedReply['learned']) => call<LearnedReply>('/api/import/learned', { learned }),
@@ -87,7 +98,7 @@ export function useTournament() {
     let stopped = false;
     const open = () => {
       const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-      ws = new WebSocket(`${proto}://${location.host}/ws`);
+      ws = new WebSocket(`${proto}://${location.host}/ws${chiefQ()}`);
       ws.onopen = () => { setConn('online'); refresh(); };
       ws.onmessage = ev => {
         try {
@@ -112,7 +123,7 @@ export function useTournament() {
     for (const action of actions) {
       const base = latest.current?.rev ?? 0;
       try {
-        set(await call<StateReply>('/api/act', { base, action }));
+        set(await api.act(base, action));
       } catch (e) {
         if (e instanceof ApiError && e.reply.reply) set(e.reply.reply);
         throw e;

@@ -11,5 +11,5 @@
     "noEmit": true,
     "isolatedModules": true
   },
-  "include": ["src", "host"]
+  "include": ["src", "host", "view", "chief"]
 }

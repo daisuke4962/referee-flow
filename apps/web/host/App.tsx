@@ -8,13 +8,15 @@ import { DayPage } from './Day.tsx';
 import { PresencePage } from './Presence.tsx';
 import { TeamsPage } from './Teams.tsx';
 import { LogPage } from './Log.tsx';
+import { DevicesPage } from './Devices.tsx';
 
-type Page = 'day' | 'log' | 'presence' | 'teams' | 'settings' | 'roster';
+type Page = 'day' | 'log' | 'presence' | 'teams' | 'devices' | 'settings' | 'roster';
 const PAGES: { id: Page; label: Key }[] = [
   { id: 'day', label: 'navDay' },
   { id: 'log', label: 'navLog' },
   { id: 'presence', label: 'navPresence' },
   { id: 'teams', label: 'navTeams' },
+  { id: 'devices', label: 'navDevices' },
   { id: 'settings', label: 'navSettings' },
   { id: 'roster', label: 'navRoster' },
 ];
@@ -65,7 +67,6 @@ export function App() {
                 {p.id === 'roster' && r && r.state.referees.length > 0 && <span className="navcount">{r.state.referees.length}</span>}
               </button>
             ))}
-            <p className="muted small sidenote">{t('laterStages')}</p>
           </div>
         </nav>
         <main className="content">
@@ -74,6 +75,7 @@ export function App() {
             : page === 'log' ? <LogPage key={r.file} t={t} lang={lang} reply={r} act={tour.act} liveV={tour.liveV} />
             : page === 'presence' ? <PresencePage key={r.file} t={t} lang={lang} reply={r} act={tour.act} liveV={tour.liveV} />
             : page === 'teams' && r.state.settings.mode === 'court' ? <TeamsPage key={r.file} t={t} lang={lang} reply={r} act={tour.act} liveV={tour.liveV} onDirty={setDirty} />
+            : page === 'devices' ? <DevicesPage key={r.file} t={t} reply={r} liveV={tour.liveV} />
             : page === 'roster' ? <RosterPage key={r.file} t={t} lang={lang} reply={r} act={tour.act} />
             : <SettingsPage key={r.file} t={t} reply={r} act={tour.act} onDirty={setDirty} />}
         </main>

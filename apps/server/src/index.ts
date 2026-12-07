@@ -7,16 +7,19 @@ import express, { type Request, type Response } from 'express';
 import { createServer } from 'node:http';
 import { WebSocketServer, WebSocket } from 'ws';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import QRCode from 'qrcode';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  apply, check, FIELDS, initialState, replay,
-  type Action, type ActRequest, type ErrorCode, type ErrorReply, type Field, type FilesReply, type LearnedReply, type Push,
+  apply, buildBoard, check, FIELDS, initialState, replay,
+  type Action, type ActRequest, type Board, type BoardReply, type ChiefActRequest, type DevicesReply, type ErrorCode, type ErrorReply, type Field, type FilesReply, type LearnedReply, type Push,
   type LiveReply, type RosterReply, type SheetsReply, type State, type StateReply,
 } from '@referee-flow/shared';
 import { Store, readOther } from './store.ts';
 import { readSheets, SheetReadError } from './sheet.ts';
-import { isLoopback } from './net.ts';
+import { detectPrimaryIPv4, isLoopback, lanCandidates } from './net.ts';
+import { chiefRefusal } from './chief.ts';
 import { Live } from './live.ts';
 
 const PORT = Number(process.env.RF_PORT || process.env.PORT || 8792);
@@ -57,6 +60,8 @@ const reply = (): StateReply => ({ app: APP_VERSION, file: store.name, rev, skip
 // ---------- pages that are open ----------
 
 const sockets = new Set<WebSocket>();
+/** Sockets of court chief devices, closed when the key is changed. */
+const chiefSockets = new Set<WebSocket>();
 function broadcast() {
   const msg = JSON.stringify({ t: 'changed', rev, file: store.name } satisfies Push);
   for (const ws of sockets) if (ws.readyState === WebSocket.OPEN) ws.send(msg);
@@ -68,12 +73,31 @@ const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '10mb' }));
 
-// For now every page is the chair's, and answers only on this PC. The court chiefs' devices, the
-// monitor and the phones come with the later stages.
+// ---------- devices on the venue's network ----------
+
+// The chair's pages answer only on this PC. From the venue's network: the monitor and the phones'
+// page and what it reads (no key: it only shows), and the court chiefs' page and its API (with the key
+// from the QR code). There is no tunnel: nothing here is reachable from outside the venue.
+const CHIEF_PATHS = /^\/(chief(\/|$)|api\/chief\/)/;
+const PUBLIC_PATHS = /^\/(view(\/|$)|assets\/|api\/public\/|favicon)/;
 app.use((req, res, next) => {
-  if (isLoopback(req.socket.remoteAddress)) return next();
+  const local = isLoopback(req.socket.remoteAddress);
+  if (!local && req.path === '/') return res.redirect('/view/');
+  if (local || PUBLIC_PATHS.test(req.path) || CHIEF_PATHS.test(req.path)) return next();
   res.status(404).end();
 });
+
+// The court chiefs' key is kept beside the records, so codes already scanned keep working after a
+// restart; making a new one shuts out every device that had the old one.
+const KEY_FILE = join(DATA_DIR, 'chief-key.txt');
+const newKey = () => randomBytes(12).toString('base64url');
+let chiefKey = (() => {
+  try { const k = readFileSync(KEY_FILE, 'utf8').trim(); if (/^[\w-]{16,}$/.test(k)) return k; } catch { /* none yet */ }
+  const k = newKey();
+  try { writeFileSync(KEY_FILE, k); } catch (e) { console.error('chief key: could not save', e); }
+  return k;
+})();
+const keyOk = (k: unknown) => typeof k === 'string' && k.length === chiefKey.length && k === chiefKey;
 
 const fail = (res: Response, status: number, error: ErrorCode, extra: Omit<ErrorReply, 'error'> = {}) =>
   res.status(status).json({ error, ...extra } satisfies ErrorReply);
@@ -115,8 +139,65 @@ const live = new Live(() => state, a => {
   const msg = JSON.stringify({ t: 'live', v: live.version } satisfies Push);
   for (const ws of sockets) if (ws.readyState === WebSocket.OPEN) ws.send(msg);
 });
-app.get('/api/live', (_req, res) => {
-  res.json({ v: live.version, rev, feed: live.feed, plan: live.plan } satisfies LiveReply);
+const liveReply = (): LiveReply => ({ v: live.version, rev, feed: live.feed, plan: live.plan });
+app.get('/api/live', (_req, res) => { res.json(liveReply()); });
+
+// The monitor and the phones: many of them ask every few seconds, so the board is made once per change,
+// and a page that already has it is told so in a few bytes.
+let board: Board | null = null;
+app.get('/api/public/board', (req, res) => {
+  const v = `${store.name}:${rev}:${live.version}`;
+  res.set('cache-control', 'no-store');
+  if (req.query.v === v) return res.json({ same: true } satisfies BoardReply);
+  if (board?.v !== v) board = buildBoard(state, live.plan, live.feed.competitors, live.feed.ok, v);
+  res.json(board satisfies BoardReply);
+});
+
+// ---------- court chiefs (court-fixed mode) ----------
+
+app.get('/api/chief/state', (req, res) => {
+  if (!keyOk(req.query.k)) return fail(res, 403, 'forbidden');
+  res.json(reply());
+});
+app.get('/api/chief/live', (req, res) => {
+  if (!keyOk(req.query.k)) return fail(res, 403, 'forbidden');
+  res.json(liveReply());
+});
+app.post('/api/chief/act', (req: Request, res: Response) => {
+  const body = req.body as Partial<ChiefActRequest>;
+  if (!body || !keyOk(body.k)) return fail(res, 403, 'forbidden');
+  if (typeof body.base !== 'number' || !body.action || typeof body.action !== 'object' || typeof body.court !== 'number') return fail(res, 400, 'badRequest');
+  if (body.base !== rev) return fail(res, 409, 'stale', { reply: reply() });
+  const no = chiefRefusal(state, live.plan, body.court, body.action);
+  if (no) return fail(res, 403, no, { reply: reply() });
+  if (!commit(res, body.action)) return;
+  live.refresh();
+  res.json(reply());
+  broadcast();
+});
+
+async function devices(): Promise<DevicesReply> {
+  return { key: chiefKey, port: PORT, addresses: lanCandidates(await detectPrimaryIPv4()) };
+}
+app.get('/api/devices', async (_req, res) => { res.json(await devices()); });
+app.post('/api/devices/newKey', async (_req, res) => {
+  const k = newKey();
+  try { writeFileSync(KEY_FILE, k); } catch (e) {
+    console.error('chief key: could not save', e);
+    return fail(res, 500, 'disk');
+  }
+  chiefKey = k;
+  for (const ws of chiefSockets) ws.close();
+  res.json(await devices());
+});
+app.get('/api/devices/qr', async (req, res) => {
+  const text = String(req.query.text ?? '');
+  if (!text || text.length > 500) return fail(res, 400, 'badRequest');
+  try {
+    res.type('image/svg+xml').send(await QRCode.toString(text, { type: 'svg', margin: 2, errorCorrectionLevel: 'M' }));
+  } catch {
+    fail(res, 400, 'badRequest');
+  }
 });
 
 app.post('/api/act', (req: Request, res: Response) => {
@@ -259,9 +340,11 @@ if (existsSync(WEB_DIST)) {
 const server = createServer(app);
 const wss = new WebSocketServer({ server, path: '/ws' });
 wss.on('connection', (ws, req) => {
-  if (!isLoopback(req.socket.remoteAddress)) { ws.close(); return; }
+  const k = new URL(req.url ?? '/', 'http://x').searchParams.get('k');
+  if (!isLoopback(req.socket.remoteAddress) && !keyOk(k)) { ws.close(); return; }
   sockets.add(ws);
-  const drop = () => { sockets.delete(ws); };
+  if (k !== null) chiefSockets.add(ws);
+  const drop = () => { sockets.delete(ws); chiefSockets.delete(ws); };
   ws.on('close', drop);
   ws.on('error', drop);
 });
@@ -274,8 +357,9 @@ function onServerError(err: NodeJS.ErrnoException) {
 server.on('error', onServerError);
 wss.on('error', onServerError);
 
-// This PC only until the court chiefs' devices and the phones come (no firewall question before then).
-server.listen(PORT, '127.0.0.1', () => {
+// On every network of this PC: the monitor, the phones and the court chiefs' devices reach it over the
+// venue's router. (Windows asks once whether to let it through the firewall.)
+server.listen(PORT, '0.0.0.0', () => {
   console.log(`Referee Flow ${APP_VERSION} on http://localhost:${PORT}/  data: ${DATA_DIR}`);
   live.start();
 });

@@ -9,6 +9,15 @@
 //   GET  /api/import/learned       -> LearnedReply      POST the same to add to it
 //   GET  /api/live                 -> LiveReply (the bouts read, and the referees placed in them)
 //   WS   /ws  server -> page: { t: 'changed', rev } after every change, { t: 'live', v } when the plan moved
+//   GET  /api/devices              -> DevicesReply (this PC only: the key and addresses for the QR codes)
+//   POST /api/devices/newKey       -> DevicesReply (shuts out every court chief device that had the old key)
+//   GET  /api/devices/qr?text=     -> an SVG QR code
+// From the venue's network:
+//   GET  /api/public/board?v=      -> BoardReply (the monitor and the phones; no key)
+//   GET  /api/chief/state?k=       -> StateReply      (a court chief's device, court-fixed mode only)
+//   GET  /api/chief/live?k=        -> LiveReply
+//   POST /api/chief/act  ChiefActRequest -> StateReply | ErrorReply (only bouts on that court)
+//   WS   /ws?k=                    the same pushes as the chair's pages
 import type { Action, Refusal, State } from './state.ts';
 import type { Field } from './import.ts';
 import type { Day } from './settings.ts';
@@ -30,7 +39,7 @@ export interface ActRequest {
   action: Action;
 }
 
-export type ErrorCode = 'stale' | 'invalid' | 'unknown' | 'notFound' | 'badRequest' | 'disk' | 'sheet';
+export type ErrorCode = 'stale' | 'invalid' | 'unknown' | 'notFound' | 'badRequest' | 'disk' | 'sheet' | 'forbidden' | 'chiefOff' | 'otherCourt';
 
 export type SheetErrorCode = 'xls' | 'unknown' | 'damaged' | 'empty' | 'tooBig';
 export interface ErrorReply { error: ErrorCode; refusal?: Refusal; reply?: StateReply; sheet?: SheetErrorCode }
@@ -49,3 +58,9 @@ export type Push = { t: 'changed'; rev: number; file: string } | { t: 'live'; v:
 
 /** The day: the bouts as last read, and the plan made from them (null before the first read). */
 export interface LiveReply { v: number; rev: number; feed: Feed; plan: DayPlan | null }
+
+/** A court chief's change: like ActRequest, with the key and the court the device is for (from 0). */
+export interface ChiefActRequest extends ActRequest { k: string; court: number }
+
+/** What the chair needs to show QR codes for the devices. */
+export interface DevicesReply { key: string; port: number; addresses: { address: string; label: string; primary: boolean }[] }

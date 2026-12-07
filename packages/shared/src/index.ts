@@ -9,3 +9,4 @@ export * from './panel.ts';
 export * from './engine.ts';
 export * from './boutSheet.ts';
 export * from './counts.ts';
+export * from './board.ts';

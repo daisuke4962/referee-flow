@@ -28,8 +28,11 @@ function SideText({ t, side, comps }: { t: T; side: DayBout['sides'][number]; co
   return <span className="muted">{t('sideTbd', { n: side.possible.length })}{nats.slice(0, 8).map(n => <span key={n} className="nat dim">{n}</span>)}{nats.length > 8 && '…'}</span>;
 }
 
-/** The day: each court's bouts to come, with the referees placed in them. */
-export function DayPage({ t, lang, reply, act, liveV }: { t: T; lang: Lang; reply: StateReply; act: Act; liveV: number }) {
+/**
+ * The day: each court's bouts to come, with the referees placed in them. On a court chief's device
+ * (`only`), the one court alone.
+ */
+export function DayPage({ t, lang, reply, act, liveV, only }: { t: T; lang: Lang; reply: StateReply; act: Act; liveV: number; only?: number }) {
   const live = useLive(liveV, reply.rev, reply.file);
   const s = reply.state;
   const en = lang === 'en';
@@ -41,7 +44,8 @@ export function DayPage({ t, lang, reply, act, liveV }: { t: T; lang: Lang; repl
   if (!live) return <p className="muted">{t('loading')}</p>;
   const { feed, plan } = live;
   const courts = plan?.courts ?? [];
-  const alerts = courts.flat().filter(v => v.status === 'confirmed').flatMap(v => v.issues.filter(i => !i.soft).map(i => ({ v, i })));
+  const shownCourt = (c: number) => only === undefined || c === only;
+  const alerts = courts.filter((_, c) => shownCourt(c)).flat().filter(v => v.status === 'confirmed').flatMap(v => v.issues.filter(i => !i.soft).map(i => ({ v, i })));
 
   // The chair confirms a proposal by hand: above all while Court Flow cannot be reached, when the app
   // confirms nothing by itself.
@@ -69,13 +73,13 @@ ${why}` : ''))) return;
         <h2>{t('navDay')}</h2>
         <FeedStatus t={t} live={live} />
         <span className="spacer" />
-        <button className="btn sm" onClick={() => setLinking(true)}>{t('linkButton')}</button>
+        {only === undefined && <button className="btn sm" onClick={() => setLinking(true)}>{t('linkButton')}</button>}
       </div>
       {feed.practice && <div className="msg info">{t('cfPractice')}</div>}
       {feed.source === 'courtflow' && !feed.ok && feed.items.length > 0 && <div className="msg err">{t('staleHelp')}</div>}
       {err && <div className="msg err">{err}</div>}
       {s.referees.length === 0 && <div className="msg info">{t('dayNoReferees')}</div>}
-      {s.settings.mode === 'court' && s.teams.length === 0 && s.referees.length > 0 && <div className="msg info">{t('dayNoTeams')}</div>}
+      {only === undefined && s.settings.mode === 'court' && s.teams.length === 0 && s.referees.length > 0 && <div className="msg info">{t('dayNoTeams')}</div>}
       {alerts.length > 0 && (
         <div className="msg err alerts">
           <b>{t('alertsTitle', { n: alerts.length })}</b>
@@ -90,7 +94,7 @@ ${why}` : ''))) return;
       )}
       {courts.length === 0 && feed.ok && <p className="muted">{t('dayNoBouts')}</p>}
       <div className="courts">
-        {courts.map((list, c) => (
+        {courts.map((list, c) => shownCourt(c) && (
           <section key={c} className="court">
             <h3>{t('courtN', { n: c + 1 })}</h3>
             {list.length === 0 && <p className="muted small">{t('courtEmpty')}</p>}

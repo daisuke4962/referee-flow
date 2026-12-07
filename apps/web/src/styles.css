@@ -246,3 +246,15 @@ h2{font-size:18px;margin:0}
 .recslots{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px}
 .recslots .sname{width:28px;flex:none;font-weight:700}
 .recslots .field.mini{width:64px;height:34px;font-size:15px;text-align:center}
+
+/* devices and screens */
+.devs{display:flex;flex-wrap:wrap;gap:14px;margin-top:12px}
+.card.dev{flex:1 1 300px;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:8px}
+.card.dev.wide{margin-top:14px}
+.card.dev h3{margin:0;font-size:16px}
+.qr{display:flex;flex-direction:column;align-items:center;gap:6px}
+.qr img{width:220px;height:220px;background:#fff}
+.qr.small img{width:160px;height:160px}
+.qr code{word-break:break-all;text-align:center}
+.dev.chiefqr{display:flex;flex-direction:column;align-items:center;gap:4px;border:1px solid var(--line);border-radius:10px;padding:10px;max-width:260px}
+a.btn{text-decoration:none}

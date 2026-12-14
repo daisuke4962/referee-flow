@@ -98,6 +98,30 @@ test('a slot nobody can take stays empty and is reported', () => {
   const v = p.courts[0][0];
   assert.equal(Object.values(v.panel).filter(x => x === null).length, 1);
   assert.deepEqual(v.issues.map(i => i.code), ['empty']);
+  assert.deepEqual(p.toConfirm, []);
+});
+
+test('only standby may be vacant; a pinned clash cannot auto-confirm', () => {
+  const f = feed(2, 1, () => ['', '']);
+  const s = state(14, {}, f.items.map(b => ({ t: 'slot', bout: b.id, slot: 'CR', ref: 'r0' })));
+  assert.equal(planDay(s, f).toConfirm.length, 0);
+  const p = feed(1, 1, () => ['', '']);
+  p.items[0].event = 'P';
+  const plan = planDay(state(3, { poomsae: true, panel: 3, standby: 1 }), p);
+  assert.equal(plan.toConfirm.length, 1);
+  assert.equal(plan.toConfirm[0].info.panel.S1, null);
+});
+
+test('a conflicting pin blocks the proposal without flagging the referee already on court', () => {
+  const f = feed(2, 1, () => ['', '']);
+  let s = state(14);
+  const [first] = planDay(s, f).toConfirm;
+  s = apply(s, { t: 'confirmed', ...first });
+  s = apply(s, { t: 'slot', bout: f.items[1].id, slot: 'CR', ref: first.info.panel.CR });
+  const p = planDay(s, f);
+  assert.deepEqual(p.courts[0][0].issues, []);
+  assert.ok(p.courts[1][0].issues.some(i => i.code === 'time' && i.slot === 'CR'));
+  assert.deepEqual(p.toConfirm, []);
 });
 
 test('confirmed panels are kept, pins are kept, and breaks are taken into account', () => {

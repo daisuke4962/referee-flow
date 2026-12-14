@@ -1,6 +1,6 @@
 // Placing referees: each court's next bouts (up to `ahead`) get a panel. Bouts already confirmed keep
-// theirs, and are only checked; the rest are filled again on every update, so a result that reveals a
-// competitor, a referee going on a break or the times drifting changes only what is not confirmed yet.
+// theirs after Live has repaired time conflicts. The rest are filled again on every update, taking
+// account of newly known competitors, referees going on a break and changing start times.
 //
 // The method is the one the spike chose (spike/README.md): fill the bouts in order of start, each slot
 // with the lowest-cost referee who may take it (greedy), then one pass that revisits each choice with
@@ -14,6 +14,7 @@ import { roleOf, scoringSlot, slotsFor, standbySlot, teamsAt, type Confirmed, ty
 import type { Referee, Role } from './referees.ts';
 import type { Day } from './settings.ts';
 import type { State } from './state.ts';
+import { bookings, overlaps } from './timing.ts';
 
 export type IssueCode =
   | 'empty' | 'natAthlete' | 'natPanel' | 'club' | 'region' | 'time' | 'away' | 'break' | 'out' | 'cannot' | 'team' | 'swap' | 'inPanel';
@@ -56,7 +57,7 @@ const PLAN_SLACK = 4 * 60;
 /** Gaps to another court shorter than this cost a little: times drift. */
 const COMFORT = 12 * 60;
 
-interface Commit { bout: string; court: number; start: number; end: number }
+interface Commit { bout: string; court: number; start: number; end: number; finished?: boolean }
 
 /** The roster day the feed is about: by date, else by its number, else the first. */
 export function rosterDay(state: State, feed: Pick<Feed, 'day'>): Day {
@@ -117,11 +118,10 @@ export function planDay(state: State, feed: Feed, prev: Record<string, Panel> = 
   // What everyone has done and is confirmed for, today.
   const load: DayPlan['load'] = {};
   const L = (id: string) => (load[id] ??= { done: 0, confirmed: 0, proposed: 0, roles: {} });
-  const commits = new Map<string, Commit[]>();
+  const commits: Map<string, Commit[]> = bookings(state, feed);
   const commit = (id: string, c: Commit) => { const l = commits.get(id) ?? []; l.push(c); commits.set(id, l); };
   const uncommit = (id: string, bout: string) => commits.set(id, (commits.get(id) ?? []).filter(c => c.bout !== bout));
-  const inFeed = new Map(feed.items.map(b => [b.id, b]));
-  for (const [id, c] of Object.entries(state.confirmed)) {
+  for (const c of Object.values(state.confirmed)) {
     if (c.dayN !== dayN) continue;
     for (const [slot, r] of Object.entries(c.panel)) {
       if (!r) continue;
@@ -130,10 +130,6 @@ export function planDay(state: State, feed: Feed, prev: Record<string, Panel> = 
         const l = L(r);
         if (c.done !== null) l.done++; else l.confirmed++;
         l.roles[roleOf(slot)] = (l.roles[roleOf(slot)] ?? 0) + 1;
-      }
-      if (c.done === null) {
-        const b = inFeed.get(id);
-        commit(r, { bout: id, court: b?.court ?? c.court, start: b?.start ?? c.start, end: b?.end ?? c.end });
       }
     }
   }
@@ -191,12 +187,13 @@ export function planDay(state: State, feed: Feed, prev: Record<string, Panel> = 
     const av = availability(state, r, day.id, b);
     if (av) return av;
     if (r.cannot.includes(roleOf(slot))) return 'cannot';
+    for (const c of commits.get(r.id) ?? []) {
+      // A pin in a proposal must never prompt the chair to replace a referee on court.
+      if (v.status === 'confirmed' && !state.confirmed[c.bout]) continue;
+      if (c.bout !== b.id && overlaps(c, b, c.finished ? hardGap : gap)) return 'time';
+    }
     const tm = team(b.court, b.start);
     if (tm && !tm.has(r.id) && !(handover && earlier(b.court, b.start)?.has(r.id))) return 'team';
-    for (const c of commits.get(r.id) ?? []) {
-      if (c.bout === b.id || c.court === b.court) continue;
-      if (c.end + gap > b.start && b.end + gap > c.start) return 'time';
-    }
     const pp = peopleOf.get(b.id)!;
     const has = (set: { known: Set<string>; all: Set<string> }, x: string) => !!x && (relaxed ? set.known : set.all).has(x);
     // Poomsae keeps judges apart from performers by swapping in standby judges, not by leaving them out.
@@ -362,6 +359,7 @@ export function planDay(state: State, feed: Feed, prev: Record<string, Panel> = 
   const toConfirm: DayPlan['toConfirm'] = [];
   for (const list of views) for (const v of list) {
     if (v.status !== 'proposed' || v.index >= s.confirmAt) continue;
+    if (v.issues.some(i => !i.soft)) continue;
     const b = v.bout;
     // Court teams mode: nothing is confirmed on a court before the chair has given it a team.
     if (s.mode === 'court' && !team(b.court, b.start)) continue;
@@ -402,6 +400,7 @@ export function slotOptions(state: State, feed: Feed, plan: DayPlan, boutId: str
   const tm = s.mode === 'court' ? teamsAt(state.teams, b.start)?.courts[b.court] : null;
   const refs = new Map(state.referees.map(r => [r.id, r]));
   const others = Object.entries(v.panel).filter(([o, x]) => o !== slot && x);
+  const reserved = bookings(state, feed);
   const out = state.referees.map(r => {
     const issues: Issue[] = [];
     const add = (code: IssueCode, soft = false) => issues.push({ slot, code, soft });
@@ -410,11 +409,14 @@ export function slotOptions(state: State, feed: Feed, plan: DayPlan, boutId: str
     if (r.cannot.includes(role)) add('cannot');
     if (tm && tm.length && !tm.includes(r.id)) add('team', true);
     const busy: string[] = [];
+    for (const x of reserved.get(r.id) ?? []) {
+      if (x.bout !== b.id && overlaps(x, b, gap)) { add('time'); busy.push(x.label); }
+    }
     for (const x of plan.courts.flat()) {
-      if (x.bout.id === b.id) continue;
+      if (x.status === 'confirmed' || x.bout.id === b.id) continue;
       const mine = Object.entries(x.panel).find(([, id]) => id === r.id);
       if (!mine) continue;
-      const near = x.bout.court === b.court ? false : x.bout.end + gap > b.start && b.end + gap > x.bout.start;
+      const near = overlaps(x.bout, b, gap);
       if (near) { add('time'); busy.push(`${x.bout.label} ${mine[0]}`); }
     }
     // Already in this panel: choosing them swaps the two places (allowed, but said).

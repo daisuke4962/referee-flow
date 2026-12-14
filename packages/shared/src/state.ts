@@ -9,7 +9,7 @@
 //  - Replaying skips an action that no longer checks rather than stopping.
 import { checkDays, checkSettings, DEFAULT_SETTINGS, defaultDay, type Day, type Problem, type Settings } from './settings.ts';
 import { checkReferee, MAX_REFEREES, type Referee } from './referees.ts';
-import { PRESENCES, SLOT, type Confirmed, type Panel, type Presence, type Slot, type TeamPlan } from './panel.ts';
+import { incomplete, PRESENCES, SLOT, standbySlot, type Confirmed, type Panel, type Presence, type Slot, type TeamPlan } from './panel.ts';
 import type { Competitor, DayBout } from './feed.ts';
 
 /** The record's format. A record from a newer app says so on opening. */
@@ -34,7 +34,7 @@ export type Action =
    * The chair puts a referee in a slot (null: leaves it empty). On a confirmed bout it changes the panel;
    * on one not yet confirmed it holds (pins) the choice. With unpin it gives an unconfirmed slot back to the app.
    */
-  | { t: 'slot'; bout: string; slot: Slot; ref: string | null; unpin?: boolean }
+  | { t: 'slot'; bout: string; slot: Slot; ref: string | null; unpin?: boolean; swapWith?: Slot }
   /** Confirmed bouts that have ended (at: seconds from midnight), or that left their court (released). */
   | { t: 'done'; bouts: string[]; at: number }
   | { t: 'released'; bouts: string[] }
@@ -93,7 +93,7 @@ function clashes(refs: Referee[]): number[] {
   return [...twice];
 }
 
-export function check(s: State, a: Action): Refusal | null {
+export function check(s: State, a: Action, replaying = false): Refusal | null {
   if (!a || typeof a !== 'object') return { code: 'unknown' };
   switch (a.t) {
     case 'settings':
@@ -156,16 +156,22 @@ export function check(s: State, a: Action): Refusal | null {
       if (!c || typeof c !== 'object' || !Number.isInteger(c.court) || c.court < 0 || !Number.isFinite(c.start) || !Number.isFinite(c.end)
         || (c.event !== 'K' && c.event !== 'P') || !Number.isFinite(c.at) || c.done !== null || !Array.isArray(c.changed)) return { code: 'invalid', detail: ['info:invalid'] };
       if (s.confirmed[a.bout] && s.confirmed[a.bout].done === null) return { code: 'invalid', detail: ['bout:confirmed'] };
+      if (!replaying && c.panel && incomplete(c.panel)) return { code: 'invalid', detail: ['panel:empty'] };
       return panelProblem(s, c.panel);
     }
     case 'slot': {
       if (typeof a.slot !== 'string' || !SLOT.test(a.slot)) return { code: 'invalid', detail: ['slot:invalid'] };
       if (a.ref !== null && !s.referees.some(r => r.id === a.ref)) return { code: 'invalid', detail: ['ref:missing'] };
       const c = s.confirmed[a.bout];
+      if (a.swapWith !== undefined && (!c || c.done !== null || !a.ref || a.slot === a.swapWith ||
+          !SLOT.test(a.swapWith) || c.panel[a.swapWith] !== a.ref || !c.panel[a.slot])) {
+        return { code: 'invalid', detail: ['slot:swap'] };
+      }
       if (c) {
         if (a.unpin) return { code: 'invalid', detail: ['slot:confirmed'] };
         if (!(a.slot in c.panel)) return { code: 'invalid', detail: ['slot:notInPanel'] };
-        return panelProblem(s, { ...c.panel, [a.slot]: a.ref });
+        if (!replaying && c.done === null && !a.ref && !standbySlot(a.slot)) return { code: 'invalid', detail: ['panel:empty'] };
+        return panelProblem(s, { ...c.panel, [a.slot]: a.ref, ...(a.swapWith ? { [a.swapWith]: c.panel[a.slot] } : {}) });
       }
       if (typeof a.bout !== 'string' || !a.bout || a.bout.length > 300) return { code: 'invalid', detail: ['bout:invalid'] };
       if (a.unpin) return null;
@@ -265,8 +271,10 @@ export function apply(s: State, a: Action): State {
       const c = s.confirmed[a.bout];
       if (c) {
         // A change after the bout ended corrects the record; it is not news to show on the screens.
-        const changed = c.done !== null || c.changed.includes(a.slot) ? c.changed : [...c.changed, a.slot];
-        return { ...s, confirmed: { ...s.confirmed, [a.bout]: { ...c, panel: { ...c.panel, [a.slot]: a.ref }, changed } } };
+        const panel = { ...c.panel, [a.slot]: a.ref };
+        if (a.swapWith) panel[a.swapWith] = c.panel[a.slot];
+        const changed = c.done !== null ? c.changed : [...new Set([...c.changed, a.slot, ...(a.swapWith ? [a.swapWith] : [])])];
+        return { ...s, confirmed: { ...s.confirmed, [a.bout]: { ...c, panel, changed } } };
       }
       const { [a.slot]: _, ...rest } = s.pins[a.bout] ?? {};
       const pin = a.unpin ? rest : { ...rest, [a.slot]: a.ref };
@@ -308,7 +316,9 @@ export function replay(actions: Action[]): { state: State; skipped: number } {
   let state = initialState();
   let skipped = 0;
   for (const a of actions) {
-    if (check(state, a)) { skipped++; continue; }
+    // Older versions saved empty confirmations and three-step swaps. Replay them
+    // faithfully so ended bouts keep their history and Live can repair open ones.
+    if (check(state, a, true)) { skipped++; continue; }
     state = apply(state, a);
   }
   return { state, skipped };

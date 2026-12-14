@@ -10,10 +10,11 @@ export class ApiError extends Error {
 }
 
 /** What to tell the user when a change was refused or could not be saved. */
-export function failText(e: unknown, t: (k: 'stale' | 'diskFailed' | 'noTaken' | 'saveFailed') => string): string {
+export function failText(e: unknown, t: (k: 'stale' | 'diskFailed' | 'noTaken' | 'saveFailed' | 'panelBlocked') => string): string {
   if (e instanceof ApiError) {
     if (e.reply.error === 'stale') return t('stale');
     if (e.reply.error === 'disk') return t('diskFailed');
+    if (e.refusal?.detail?.some(d => d === 'panel:empty' || d === 'panel:time')) return t('panelBlocked');
     if (e.refusal?.detail?.some(d => d.startsWith('no:taken'))) return t('noTaken');
   }
   return t('saveFailed');

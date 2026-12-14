@@ -48,6 +48,8 @@ Court Flow と同じパソコンで同時に使えます（Court Flow は 8790�
   - 役割を押すと、全員の候補と、それぞれ気をつけること（国籍、時間の重なり、休憩中など）が出ます。確定前に選んだ人は 📌 で固定され、アプリは動かしません。
   - 確定した試合を変えると、モニターとスマホに「変更」と出て、その審判員のスマホは音と振動で知らせます。
   - 確定した試合で守れない条件が出たら（選手が決まった、審判が休憩に入った など）、上に赤く知らせます。
+  - 必須の役割が空いている試合や、他コートと時間が重なる試合は、手動でも確定できません。名簿や出席を直すと案を再計算します。📌 で空欄を固定した場合は固定を解除してください。プムセの待機枠は空けておけます。
+  - 試合が延びたときは、開始予定時刻を迎えた各コートの先頭の試合を進行中とみなします。先に進行中になった試合を優先し、後の試合で重なった役割だけ代役を探します。代役がいなければ後の試合は案に戻ります。別コートへの移動時間は終了を読み取ってから確保します。実際の開始時刻は取得できないため、変更の表示と現場の進行を照合してください。
 - **出席と回数**：審判員ごとに「出席」「休憩中」「抜けた」を切り替えます。休憩中と抜けた人は、これからの試合に入りません。担当回数（役割ごと）も見られ、CSV に保存できます。
 - **モニター**：「端末と画面」→「このパソコンで開く」。パソコンに2台目の画面（テレビやプロジェクター）がつながっていれば、そちらに全画面で出ます。F11 で全画面の切り替え、Esc で戻ります。別のパソコンのブラウザで開くこともできます。
 - **審判員のスマホ**：QR コードを読み、自分の番号を入れると、次に入るコート・試合番号・役割と、あと何試合かが出ます。画面を開いたままにしておきます。
@@ -88,6 +90,8 @@ Referee Flow places referees bout by bout at a taekwondo tournament. The referee
 **Before the day:** tournament settings (official or open, per-bout or court-fixed placement, roles, with different numbers by court or from a round on, the conditions and how strictly each is kept, how far ahead to plan and confirm, numbers only or with names), the roster (from a sheet, by hand, or from an earlier tournament), court teams (court-fixed mode), and the QR codes under "Devices and screens".
 
 **On the day:** point "Assignments today" at Court Flow (or load a bout sheet). The app fills each court's coming bouts and confirms them as they come close; tap a role to see every candidate and what speaks against them. Confirmed changes show as "Changed" on the screens, and the referee's phone sounds and vibrates. Attendance (here, on a break, gone) and counts per role are on "Attendance and counts", with a CSV. The monitor opens full screen on a second display from "Open on this PC". Referees scan the phone QR code and enter their number. In court-fixed mode, each court chief opens their court with a keyed QR code; "Make a new key" shuts out old codes.
+
+**Vacancies and delays.** Fill required roles and resolve time conflicts before confirming. Standby roles may stay empty. The app treats a court's first bout as running once its estimated start arrives. If a bout runs late, the earlier panel takes priority. The app replaces the conflicting referee on the later panel or returns that panel to a proposal if nobody can fill the role. Travel time starts when the finish is received. Check the changes against the actual starts on court.
 
 **When the app cannot confirm.** While Court Flow is out of reach the app confirms nothing by itself; the chair confirms bouts by hand with "Confirm" on their cards. If even that is not possible, run the bouts on paper and write them in afterwards under "Bout record" → "Record a bout run by hand", so they count.
 

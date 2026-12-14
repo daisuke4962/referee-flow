@@ -3,7 +3,7 @@
 // bouts that have ended are marked so. Every decision goes into the record as an action, like the
 // chair's; the plan itself (the proposals) is worked out again each time and is not kept.
 import {
-  byCourt, emptyFeed, planDay, readCourtFlowFeed,
+  bookings, byCourt, emptyFeed, overlaps, planDay, readCourtFlowFeed, repairs, standbySlot,
   type Action, type DayPlan, type Feed, type Panel, type State,
 } from '@referee-flow/shared';
 
@@ -42,6 +42,7 @@ export class Live {
   /** Bumped whenever what the pages show may have changed. */
   version = 0;
   private prevFeed: Feed | null = null;
+  private onCourtSince = new Map<string, number>();
   private proposals: Record<string, Panel> = {};
   private timer: NodeJS.Timeout | null = null;
   private busy = false;
@@ -74,6 +75,30 @@ export class Live {
     void run();
   }
   stop() { if (this.timer) clearTimeout(this.timer); this.timer = null; }
+
+  /** Both chair and chief must use the current proposal, including during an outage.
+   * Do not revalidate historical actions against today's clock when replaying the log. */
+  manualRefusal(a: Action): 'stale' | 'empty' | 'time' | null {
+    if (a.t !== 'confirmed' && a.t !== 'slot') return null;
+    const s = this.getState();
+    const c = s.confirmed[a.bout];
+    if (a.t === 'slot' && c && c.done !== null) return null;
+    const v = this.plan?.courts.flat().find(x => x.bout.id === a.bout);
+    if (!v) return 'stale';
+    if (a.t === 'confirmed') {
+      const info = a.info;
+      if (v.status !== 'proposed' || !info?.panel || info.court !== v.bout.court ||
+          info.dayN !== this.feed.day?.n || info.event !== v.bout.event ||
+          Object.keys(info.panel).length !== Object.keys(v.panel).length ||
+          Object.keys(v.panel).some(k => v.panel[k] !== info.panel[k])) return 'stale';
+      if (v.issues.some(i => i.code === 'empty')) return 'empty';
+      if (v.issues.some(i => i.code === 'time')) return 'time';
+    } else if (c && !a.ref && typeof a.slot === 'string' && !standbySlot(a.slot)) return 'empty';
+    const refs = a.t === 'confirmed' ? Object.values(v.panel) : [a.ref];
+    const taken = bookings(s, this.feed);
+    return refs.some(id => id && taken.get(id)?.some(x => x.bout !== a.bout &&
+      overlaps(x, v.bout, s.settings.moveMin * 60))) ? 'time' : null;
+  }
 
   /** Reads the bouts again, then plans. */
   async tick() {
@@ -116,6 +141,22 @@ export class Live {
       const acts = this.ended(s, feed);
       for (const a of acts) this.commit(a);
       s = this.getState();
+      // Neither source provides a start signal. A first bout whose start has
+      // arrived stays protected as its forecast moves forward on each poll.
+      const prev = this.prevFeed;
+      const sameDay = prev?.day?.id === feed.day.id && prev.practice === feed.practice && prev.now <= feed.now;
+      const onCourt = new Map<string, number>();
+      for (const [head] of byCourt(feed)) {
+        if (!head) continue;
+        const since = sameDay ? this.onCourtSince.get(head.id) : undefined;
+        if (since !== undefined || head.start <= feed.now) onCourt.set(head.id, since ?? feed.now);
+      }
+      this.onCourtSince = onCourt;
+      const keep = repairs(s, feed, onCourt);
+      if (keep.size) {
+        this.repair(s, feed, keep);
+        s = this.getState();
+      }
     }
     let plan = planDay(s, feed, this.proposals);
     // Bouts close enough are confirmed, and only from a feed that is current.
@@ -129,6 +170,32 @@ export class Live {
     if (feed.ok) this.prevFeed = feed;
     const json = JSON.stringify([feed.ok, feed.error, feed.items, plan]);
     if (json !== this.lastJson) { this.lastJson = json; this.version++; this.onChange(); }
+  }
+
+  /** Re-plan only vacant/conflicting roles. Keep the others, and use ordinary recorded
+   * changes so the board and phones flag the replacement. Never publish a partial panel. */
+  private repair(s: State, feed: Feed, keep: Map<string, Panel>) {
+    const confirmed = { ...s.confirmed };
+    for (const id of keep.keys()) delete confirmed[id];
+    const trial = planDay({ ...s, confirmed, pins: { ...s.pins, ...Object.fromEntries(keep) } }, feed, this.proposals);
+    const views = new Map(trial.courts.flat().map(v => [v.bout.id, v]));
+    for (const [bout, fixed] of keep) {
+      const v = views.get(bout);
+      const old = s.confirmed[bout].panel;
+      const replace = Object.keys(old).filter(slot => !(slot in fixed));
+      if (v && Object.keys(old).some(k => !standbySlot(k)) &&
+          replace.every(slot => v.panel[slot] || standbySlot(slot))) {
+        for (const slot of replace) {
+          const ref = v.panel[slot] ?? null;
+          if (ref !== old[slot] && !this.commit({ t: 'slot', bout, slot, ref })) return;
+        }
+      } else {
+        if (!this.commit({ t: 'released', bouts: [bout] })) return;
+        for (const [slot, ref] of Object.entries(fixed)) {
+          if (ref && !this.commit({ t: 'slot', bout, slot, ref })) return;
+        }
+      }
+    }
   }
 
   /**

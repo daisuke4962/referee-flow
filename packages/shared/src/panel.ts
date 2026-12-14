@@ -33,6 +33,11 @@ export const scoringSlot = (slot: Slot) => slot !== 'TA';
 /** Standby judges: not in the panel unless they swap in. */
 export const standbySlot = (slot: Slot) => slot[0] === 'S';
 
+export function incomplete(panel: Panel): boolean {
+  const required = Object.keys(panel).filter(slot => !standbySlot(slot));
+  return !required.length || required.some(slot => !panel[slot]);
+}
+
 /** How the record knows a bout was confirmed: where and when it was, and its panel. */
 export interface Confirmed {
   court: number;

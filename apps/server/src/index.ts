@@ -122,6 +122,9 @@ function write(action: Action): { status: number; error: ErrorCode; refusal?: Re
 
 /** As write, for a page's request: false (with the refusal sent) if it did not go in. */
 function commit(res: Response, action: Action): boolean {
+  const reason = live.manualRefusal(action);
+  if (reason === 'stale') { fail(res, 409, 'stale', { reply: reply() }); return false; }
+  if (reason) { fail(res, 400, 'invalid', { refusal: { code: 'invalid', detail: [`panel:${reason}`] } }); return false; }
   const w = write(action);
   if (w) { fail(res, w.status, w.error, w.refusal ? { refusal: w.refusal } : {}); return false; }
   return true;

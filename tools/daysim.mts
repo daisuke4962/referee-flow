@@ -57,7 +57,12 @@ for (const c of cf.categories) {
 const REF_NATS = ['JPN', 'JPN', 'JPN', 'JPN', 'JPN', 'JPN', 'JPN', 'JPN', 'JPN', 'JPN', 'JPN', 'JPN', 'JPN', 'JPN', 'KOR', 'KOR', 'KOR', 'CHN', 'CHN', 'TPE', 'TPE', 'USA', 'USA', 'FRA', 'GER', 'BRA', 'IRI', 'THA', 'PHI', 'VIE', 'MAS', 'INA', 'AUS', 'CAN', 'ESP', 'ITA', 'GBR', 'MEX', 'TUR', 'EGY', 'JOR', 'UZB', 'KAZ', 'MGL'];
 let rf: State = initialState();
 let chairActs = 0;
-const rfDo = (a: Action, chair = false) => { const r = check(rf, a); if (r) return false; rf = apply(rf, a); if (chair) chairActs++; return true; };
+const rfDo = (a: Action, chair = false) => {
+  if (check(rf, a) || (chair && live.manualRefusal(a))) return false;
+  rf = apply(rf, a);
+  if (chair) chairActs++;
+  return true;
+};
 rfDo({ t: 'settings', settings: { ...DEFAULT_SETTINGS, name: 'sim', poomsae: true, ...(MODE === 'court' ? { kind: 'open', mode: 'court', conds: OPEN_CONDS, poomsaeBy: 'court' } : {}) } });
 rfDo({ t: 'refereesAdded', source: 'sim', referees: REF_NATS.map((nat, i) => ({ ...blankReferee(`r${i}`, i + 1), name: `R${i + 1}`, nat, club: i % 9 === 0 ? `道場${i % 25}` : '' })) });
 // One referee is away from 12:00 to 13:00 (from the roster).
@@ -111,7 +116,8 @@ async function step() {
   await live.tick();
   maxTick = Math.max(maxTick, performance.now() - t0);
 
-  // Confirmed panels: recorded when first seen, never changed by the app.
+  // A time conflict may trigger a recorded substitution before the bout, never mid-bout.
+  for (const r of running) if (r && fought.get(r.id)?.panel && !rf.confirmed[r.id]) note(`${r.id}: running bout lost its panel`);
   for (const [id, c] of Object.entries(rf.confirmed)) {
     if (!firstPanel.has(id)) {
       firstPanel.set(id, { panel: { ...c.panel }, at: now });
@@ -121,7 +127,15 @@ async function step() {
         if (ab && r !== 'r5' && now >= ab[0] && now < ab[1]) note(`${c.label} ${slot} confirmed with ${r} while on a break or gone`);
         if (r === 'r5' && c.start < H(13) && c.end > H(12)) note(`${c.label} ${slot} confirmed with r5, away then`);
       }
-    } else if (!chairChanged.has(id) && JSON.stringify(firstPanel.get(id)!.panel) !== JSON.stringify(c.panel)) note(`${c.label}: confirmed panel changed by the app`);
+    } else {
+      const previous = firstPanel.get(id)!;
+      const changes = Object.keys(previous.panel).filter(slot => previous.panel[slot] !== c.panel[slot]);
+      if (changes.length) {
+        if (fought.has(id)) note(`${c.label}: panel changed after start`);
+        if (changes.some(slot => !c.changed.includes(slot))) note(`${c.label}: unmarked panel change`);
+        previous.panel = { ...c.panel };
+      }
+    }
   }
 
   // The chair: a slot with a "must" problem in a bout on now or next is given to the first free referee,

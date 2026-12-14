@@ -19,8 +19,10 @@ test('a confirmed panel is changed slot by slot, and the change is marked', () =
   let s = run(base(), { t: 'confirmed', bout: 'b1', info: info({ CR: 'r0', J1: 'r1', J2: 'r2' }) });
   // The same referee twice in a panel is refused.
   assert.deepEqual(check(s, { t: 'slot', bout: 'b1', slot: 'J1', ref: 'r0' })?.detail, ['ref:twice']);
-  // A swap goes through an empty slot.
-  s = run(s, { t: 'slot', bout: 'b1', slot: 'CR', ref: null }, { t: 'slot', bout: 'b1', slot: 'J1', ref: 'r0' }, { t: 'slot', bout: 'b1', slot: 'CR', ref: 'r1' });
+  // A swap is one action. Even a failed or interrupted request cannot leave a hole.
+  assert.ok(check(s, { t: 'slot', bout: 'b1', slot: 'CR', ref: null }));
+  assert.ok(check(s, { t: 'slot', bout: 'b1', slot: 'CR', ref: 'r1', swapWith: 'J2' }));
+  s = run(s, { t: 'slot', bout: 'b1', slot: 'CR', ref: 'r1', swapWith: 'J1' });
   assert.deepEqual(s.confirmed.b1.panel, { CR: 'r1', J1: 'r0', J2: 'r2' });
   assert.deepEqual([...s.confirmed.b1.changed].sort(), ['CR', 'J1']);
   // Unpinning is for proposals only.
@@ -31,6 +33,21 @@ test('a confirmed panel is changed slot by slot, and the change is marked', () =
   s = run(s, { t: 'done', bouts: ['b1'], at: 37000 });
   assert.equal(s.confirmed.b1.done, 37000);
   assert.ok(check(s, { t: 'done', bouts: ['b1'], at: 1 }));
+});
+
+test('old records with vacancies and three-step swaps still replay', () => {
+  const a: Action = { t: 'confirmed', bout: 'old', info: info({ CR: null, J1: 'r1' }) };
+  assert.ok(check(base(), a));
+  const { state, skipped } = replay([
+    { t: 'refereesAdded', source: 'test', referees: base().referees }, a,
+    { t: 'slot', bout: 'old', slot: 'J1', ref: null },
+    { t: 'slot', bout: 'old', slot: 'CR', ref: 'r1' },
+    { t: 'slot', bout: 'old', slot: 'J1', ref: 'r0' },
+    { t: 'done', bouts: ['old'], at: 37000 },
+  ]);
+  assert.equal(skipped, 0);
+  assert.deepEqual(state.confirmed.old.panel, { CR: 'r1', J1: 'r0' });
+  assert.equal(state.confirmed.old.done, 37000);
 });
 
 test('pins, presence and teams; removing a referee clears them', () => {

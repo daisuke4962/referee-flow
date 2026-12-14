@@ -3,13 +3,80 @@ import assert from 'node:assert/strict';
 import { apply, blankReferee, check, confirmInfo, initialState, type Action, type DayBout, type State } from '@referee-flow/shared';
 import { Live, sheetFeed } from './live.ts';
 
+test('no empty confirmation, even with a late roster or a legacy empty record', async () => {
+  const x = setup();
+  const refs = x.s.referees;
+  for (const r of refs) assert.ok(x.write({ t: 'refereeRemoved', id: r.id }));
+  await x.live.tick();
+  assert.deepEqual(x.s.confirmed, {});
+  const v = x.live.plan!.courts[0][0];
+  const old = { t: 'confirmed', bout: v.bout.id, info: confirmInfo(v, x.live.feed) } as const;
+  assert.equal(x.live.manualRefusal(old), 'empty');
+  assert.equal(x.write(old), false);
+  assert.ok(x.write(old, true));
+  x.live.refresh();
+  assert.deepEqual(x.s.confirmed, {});
+  x.write({ t: 'refereesAdded', source: 'late', referees: refs });
+  x.live.refresh();
+  assert.ok(Object.values(x.s.confirmed[v.bout.id].panel).every(Boolean));
+});
+
+// Court 2 is still running. Court 1, originally much later, comes forward.
+function delayed(count: number) {
+  const x = setup();
+  for (const r of x.s.referees.slice(count)) x.write({ t: 'refereeRemoved', id: r.id });
+  x.write({ t: 'settings', settings: { ...x.s.settings, judges: 1, ta: 0, rj: 0 } });
+  const now = 9 * 3600;
+  const running = { ...bout(1, 1, now), end: now + 480 };
+  const next = { ...bout(0, 1, now + 1800), end: now + 2280 };
+  const f = { ...sheetFeed(x.s, now), items: [next, running] };
+  for (const [b, j] of [[running, 'r1'], [next, 'r2']] as const) {
+    assert.ok(x.write({ t: 'confirmed', bout: b.id, info: { ...b, dayN: 1, panel: { CR: 'r0', J1: j }, at: now, done: null, changed: [] } }));
+  }
+  x.live.feed = f;
+  x.live.refresh();
+  const later = now + 600;
+  x.live.feed = { ...f, now: later, items: [{ ...next, start: later, end: later + 480 }, { ...running, start: later, end: later + 480 }] };
+  x.live.refresh();
+  return { x, running, next, later };
+}
+
+test('time drift changes only the later panel and records the substitution once', () => {
+  const { x, running, next } = delayed(4);
+  assert.deepEqual(x.s.confirmed[running.id].panel, { CR: 'r0', J1: 'r1' });
+  assert.deepEqual(x.s.confirmed[next.id].panel, { CR: 'r3', J1: 'r2' });
+  assert.deepEqual(x.s.confirmed[next.id].changed, ['CR']);
+  const before = x.s;
+  x.live.refresh();
+  assert.equal(x.s, before);
+  assert.equal(x.live.manualRefusal({ t: 'slot', bout: next.id, slot: 'CR', ref: 'r0' }), 'time');
+  assert.equal(x.live.manualRefusal({ t: 'slot', bout: running.id, slot: 'CR', ref: null }), 'empty');
+  assert.equal(x.live.manualRefusal({ t: 'slot', bout: next.id, slot: 'CR', ref: 'r2', swapWith: 'J1' }), null);
+});
+
+test('without a substitute the later bout waits for the actual finish plus travel time', () => {
+  const { x, running, next, later } = delayed(3);
+  assert.equal(x.s.confirmed[next.id], undefined);
+  assert.equal(x.s.confirmed[running.id].panel.CR, 'r0');
+  assert.equal(x.live.plan!.courts[0][0].panel.J1, 'r2');
+  const v = x.live.plan!.courts[0][0];
+  assert.equal(x.live.manualRefusal({ t: 'confirmed', bout: next.id, info: confirmInfo(v, x.live.feed) }), 'empty');
+  for (const elapsed of [0, 119, 120]) {
+    const now = later + elapsed;
+    x.live.feed = { ...x.live.feed, now, ended: [running.id], items: [{ ...next, start: now, end: now + 480 }] };
+    x.live.refresh();
+    assert.equal(!!x.s.confirmed[next.id], elapsed === 120);
+    if (elapsed < 120) assert.equal(x.live.manualRefusal({ t: 'slot', bout: next.id, slot: 'CR', ref: 'r0' }), 'time');
+  }
+});
+
 const bout = (court: number, no: number, start = 0): DayBout => ({
   id: `sheet|${court}-${no}`, court, no, label: `${court + 1}-${no}`, event: 'K', catId: 'c', catName: 'C', round: 'F', start, end: start, sides: [],
 });
 
 function setup() {
   let s: State = initialState();
-  const write = (a: Action) => { if (check(s, a)) return false; s = apply(s, a); return true; };
+  const write = (a: Action, legacy = false) => { if (check(s, a, legacy)) return false; s = apply(s, a); return true; };
   write({ t: 'refereesAdded', source: 't', referees: Array.from({ length: 30 }, (_, i) => ({ ...blankReferee(`r${i}`, i + 1), name: `R${i}` })) });
   write({ t: 'sheetBouts', source: 'x.csv', bouts: [1, 2, 3, 4, 5, 6].map(n => bout(0, n)).concat([1, 2].map(n => bout(1, n, 10 * 3600))), competitors: {} });
   write({ t: 'link', link: { kind: 'sheet' } });

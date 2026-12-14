@@ -50,9 +50,8 @@ export function DayPage({ t, lang, reply, act, liveV, only }: { t: T; lang: Lang
   // The chair confirms a proposal by hand: above all while Court Flow cannot be reached, when the app
   // confirms nothing by itself.
   const confirmBout = async (v: BoutView) => {
-    const empty = Object.entries(v.panel).filter(([o, x]) => !x && !standbySlot(o)).length;
     const hard = v.issues.filter(i => !i.soft);
-    const why = [empty ? t('confirmEmpty', { n: empty }) : '', hard.length ? t('confirmIssues', { n: hard.length }) : ''].filter(Boolean).join(' ');
+    const why = hard.length ? t('confirmIssues', { n: hard.length }) : '';
     if (!confirm(t('confirmAsk', { b: v.bout.label }) + (why ? `
 ${why}` : ''))) return;
     setErr('');
@@ -131,6 +130,7 @@ function BoutCard({ t, en, v, refs, comps, stale, onSlot, onNext, onConfirm }: {
   onSlot: (slot: Slot) => void; onNext?: () => void; onConfirm?: () => void;
 }) {
   const b = v.bout;
+  const blocked = v.issues.some(i => i.code === 'empty' || i.code === 'time');
   const issueOf = (slot: Slot): Issue | undefined => v.issues.find(i => i.slot === slot && !i.soft) ?? v.issues.find(i => i.slot === slot);
   const name = (id: string) => refs.get(id)?.no ?? '?';
   return (
@@ -171,7 +171,8 @@ function BoutCard({ t, en, v, refs, comps, stale, onSlot, onNext, onConfirm }: {
       )}
       {(onNext || onConfirm) && (
         <div className="row end">
-          {onConfirm && <button className={`btn sm${stale ? ' primary' : ''}`} onClick={onConfirm}>{t('confirmButton')}</button>}
+          {onConfirm && blocked && <span className="err-text small">{t('panelBlocked')}</span>}
+          {onConfirm && <button className={`btn sm${stale ? ' primary' : ''}`} disabled={blocked} onClick={onConfirm}>{t('confirmButton')}</button>}
           {onNext && <button className="btn sm" onClick={onNext}>{t('sheetNext')}</button>}
         </div>
       )}
@@ -200,14 +201,16 @@ function SlotDialog({ t, en, reply, live, bout, slot, act, onClose }: {
     try { await act({ t: 'slot', bout, slot, ref, ...(unpin ? { unpin } : {}) }); onClose(); } catch (e) { setErr(failText(e, t)); } finally { setBusy(false); }
   };
   const choose = (o: (typeof options)[number]) => {
+    if (o.issues.some(i => i.code === 'time')) { setErr(t('isTime')); return; }
     const hard = o.issues.filter(i => !i.soft);
     if (hard.length && !confirm(t('putAnyway', { why: hard.map(i => t(ISSUE_KEY[i.code])).join('、') }))) return;
     if (confirmed && !confirm(t('changeConfirmed'))) return;
     // Someone already in this bout's panel: the two places are swapped.
     const other = Object.keys(v.panel).find(x => x !== slot && v.panel[x] === o.ref.id);
     if (!other) { void put(o.ref.id); return; }
+    if (confirmed && !current) { setErr(t('panelBlocked')); return; }
     const acts: Action[] = confirmed
-      ? [{ t: 'slot', bout, slot: other, ref: null }, { t: 'slot', bout, slot, ref: o.ref.id }, ...(current ? [{ t: 'slot', bout, slot: other, ref: current } as Action] : [])]
+      ? [{ t: 'slot', bout, slot, ref: o.ref.id, swapWith: other }]
       : [...(v.pinned.includes(other) ? [{ t: 'slot', bout, slot: other, ref: null, unpin: true } as Action] : []), { t: 'slot', bout, slot, ref: o.ref.id }];
     setBusy(true); setErr('');
     act(...acts).then(onClose, e => setErr(failText(e, t))).finally(() => setBusy(false));
@@ -222,7 +225,7 @@ function SlotDialog({ t, en, reply, live, bout, slot, act, onClose }: {
           <input className="field" autoFocus placeholder={t('search')} value={q} onChange={e => setQ(e.target.value)} />
           <span className="spacer" />
           {!confirmed && v.pinned.includes(slot) && <button className="btn sm" disabled={busy} onClick={() => put(null, true)}>{t('unpin')}</button>}
-          {current && <button className="btn sm" disabled={busy} onClick={() => { if (!confirmed || confirm(t('changeConfirmed'))) void put(null); }}>{t('leaveEmpty')}</button>}
+          {current && (!confirmed || standbySlot(slot)) && <button className="btn sm" disabled={busy} onClick={() => { if (!confirmed || confirm(t('changeConfirmed'))) void put(null); }}>{t('leaveEmpty')}</button>}
         </div>
         {err && <div className="msg err">{err}</div>}
         <div className="tablewrap tall">

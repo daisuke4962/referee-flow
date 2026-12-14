@@ -37,7 +37,20 @@ Court Flow と同じパソコンで同時に使えます（Court Flow は 8790�
    - **モニターとスマホの表示**：「番号だけ」か「番号と名前」か。
 2. **審判員の名簿**：名簿（Excel・CSV）を読み込むか、手で入れます。番号、名前（日本語とローマ字）、国籍（JPN などの3文字）、ランク、所属・地域、出る日と抜ける時間、しない役割を持てます。前の大会の名簿から引き継ぐこともできます。
 3. **コートの組**（コート固定のときだけ）：「自動で分ける」で、人数をそろえ国籍が偏らないように分けます。手で移すこともでき、午後から組を変えるなら時刻を入れて組を足します。
-4. **端末と画面**：スマホ用の QR コードを印刷して審判控室に貼っておけます。コート固定なら、コート長用の QR コード（鍵つき）も出ます。
+4. **端末と画面**：スマホ用の QR コードを印刷して審判控室に貼っておけます。コート固定の場合は、下記の手順でコート長の端末も登録してください。
+
+### コート長の端末を登録する
+
+**v0.1.1 以前から更新する場合、コート長用の QR コードは再発行・再印刷が必要です。** 審判員のスマホ用とモニター用の閲覧コードは、接続先が同じならそのまま使えます。
+
+1. 委員長の PC で対象の大会を開き、「コート固定」を選びます。「コートの組」または試合の読み込み先を設定し、「端末と画面」でコート番号を確認します。
+2. コート長ごとに「役割変更」「手動確定」「次の試合へ」を選びます。「次の試合へ」は対戦表を読み込んだ場合に使います。すべて外すと閲覧だけになります。権限の変更は接続中の端末にも反映され、QR コードの読み直しは不要です。
+3. コート長は会場の Wi-Fi に接続し、担当の QR コードをいつも使うブラウザーで読み取ります。最初に読み取ったブラウザーが自動登録されます。委員長の PC で「登録済み」と端末 ID を確認してください。同じコートで複数台使うときは「端末を追加」で別々の QR コードを発行します。
+4. 端末を紛失した場合やブラウザーを変えた場合は、その端末の「QR再発行」を押し、新しいコードを渡します。再発行すると古い端末は切断されます。追加した端末は「削除」でも無効にできます。「全端末のQRを再発行」は開いている大会のコート長全員に影響します。
+
+大会を切り替えると、前の大会の端末は切断されます。元の大会に戻ったら、同じブラウザーでその大会のコードを読み直してください。新規大会で名簿や設定を引き継いでも認証情報は引き継ぎません。
+
+登録は端末のブラウザーと接続先アドレスに紐づきます。プライベートブラウズを避け、保存データを消さないでください。PC の IP アドレスが変わった場合など、登録済みのブラウザーで再接続できないときは個別に再発行してください。会場内の通信は HTTP です。信頼できる運営用ネットワークを使い、未登録の QR コードは担当者にだけ渡してください。
 
 新しい大会は、右上の「大会の記録」→「新しい大会」で始めます。前の大会の記録はそのまま残ります。
 
@@ -53,7 +66,7 @@ Court Flow と同じパソコンで同時に使えます（Court Flow は 8790�
 - **出席と回数**：審判員ごとに「出席」「休憩中」「抜けた」を切り替えます。休憩中と抜けた人は、これからの試合に入りません。担当回数（役割ごと）も見られ、CSV に保存できます。
 - **モニター**：「端末と画面」→「このパソコンで開く」。パソコンに2台目の画面（テレビやプロジェクター）がつながっていれば、そちらに全画面で出ます。F11 で全画面の切り替え、Esc で戻ります。別のパソコンのブラウザで開くこともできます。
 - **審判員のスマホ**：QR コードを読み、自分の番号を入れると、次に入るコート・試合番号・役割と、あと何試合かが出ます。画面を開いたままにしておきます。
-- **コート長の端末**（コート固定のとき）：鍵つきの QR コードで開きます。自分のコートの試合の役割だけを変えたり確定したりできます。QR コードを人に見せてしまったら、「鍵を作り直す」で古い QR コードを使えなくできます。
+- **コート長の端末**（コート固定のとき）：割り当てられたコートで、委員長から許可された操作ができます。名簿、出欠、コートの組、大会設定、終了した試合の修正は委員長が行います。
 
 ### Court Flow とつながらないとき・アプリで確定できないとき
 
@@ -89,7 +102,9 @@ Referee Flow places referees bout by bout at a taekwondo tournament. The referee
 
 **Before the day:** tournament settings (official or open, per-bout or court-fixed placement, roles, with different numbers by court or from a round on, the conditions and how strictly each is kept, how far ahead to plan and confirm, numbers only or with names), the roster (from a sheet, by hand, or from an earlier tournament), court teams (court-fixed mode), and the QR codes under "Devices and screens".
 
-**On the day:** point "Assignments today" at Court Flow (or load a bout sheet). The app fills each court's coming bouts and confirms them as they come close; tap a role to see every candidate and what speaks against them. Confirmed changes show as "Changed" on the screens, and the referee's phone sounds and vibrates. Attendance (here, on a break, gone) and counts per role are on "Attendance and counts", with a CSV. The monitor opens full screen on a second display from "Open on this PC". Referees scan the phone QR code and enter their number. In court-fixed mode, each court chief opens their court with a keyed QR code; "Make a new key" shuts out old codes.
+**On the day** point "Assignments today" at Court Flow or load a bout sheet. The app fills each court's coming bouts and confirms them as they come close. Tap a role to check candidates. Changes to confirmed panels appear on the screens and trigger phone alerts. "Attendance and counts" shows attendance and exports counts by role. Open the monitor on a second display with "Open on this PC". Referees scan the phone QR code and enter their number.
+
+**Court chiefs** need new QR codes when upgrading from v0.1.1 or earlier. In court-fixed mode, open "Devices and screens" and give each device its own code. The first browser to scan it registers for that tournament and court. Use the same browser and address to reconnect. Keep the codes private and use a trusted network because the venue connection uses HTTP. The chair can allow role changes, manual confirmation and advancing a bout sheet separately. Clear all permissions for view-only access. Reissuing a code disconnects that device. Switching tournaments disconnects the previous tournament’s devices. The public monitor and phone codes are unchanged.
 
 **Vacancies and delays.** Fill required roles and resolve time conflicts before confirming. Standby roles may stay empty. The app treats a court's first bout as running once its estimated start arrives. If a bout runs late, the earlier panel takes priority. The app replaces the conflicting referee on the later panel or returns that panel to a proposal if nobody can fill the role. Travel time starts when the finish is received. Check the changes against the actual starts on court.
 

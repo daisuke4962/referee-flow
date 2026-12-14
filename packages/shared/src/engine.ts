@@ -389,7 +389,7 @@ export interface SlotOption {
  * Who could take a slot, for the chair's choice: every referee, with all the reasons against each, the
  * free ones first and the least loaded first among them.
  */
-export function slotOptions(state: State, feed: Feed, plan: DayPlan, boutId: string, slot: Slot): SlotOption[] {
+export function slotOptions(state: State, feed: Feed, plan: DayPlan, boutId: string, slot: Slot, busyElsewhere: string[] = []): SlotOption[] {
   const s = state.settings;
   const v = plan.courts.flat().find(x => x.bout.id === boutId);
   if (!v) return [];
@@ -401,6 +401,7 @@ export function slotOptions(state: State, feed: Feed, plan: DayPlan, boutId: str
   const refs = new Map(state.referees.map(r => [r.id, r]));
   const others = Object.entries(v.panel).filter(([o, x]) => o !== slot && x);
   const reserved = bookings(state, feed);
+  const hiddenBusy = new Set(busyElsewhere);
   const out = state.referees.map(r => {
     const issues: Issue[] = [];
     const add = (code: IssueCode, soft = false) => issues.push({ slot, code, soft });
@@ -409,6 +410,7 @@ export function slotOptions(state: State, feed: Feed, plan: DayPlan, boutId: str
     if (r.cannot.includes(role)) add('cannot');
     if (tm && tm.length && !tm.includes(r.id)) add('team', true);
     const busy: string[] = [];
+    if (hiddenBusy.has(r.id)) add('time');
     for (const x of reserved.get(r.id) ?? []) {
       if (x.bout !== b.id && overlaps(x, b, gap)) { add('time'); busy.push(x.label); }
     }

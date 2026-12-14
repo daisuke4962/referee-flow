@@ -2,7 +2,7 @@
 // Every change names the rev it was made from; if someone else changed the tournament first, the
 // server refuses it as stale and sends the current state, which the page then shows.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Action, DevicesReply, ErrorReply, FilesReply, LearnedReply, LiveReply, Push, Refusal, RosterReply, SheetsReply, StateReply } from '@referee-flow/shared';
+import type { Action, DeviceChange, DevicesReply, ErrorReply, FilesReply, LearnedReply, LiveReply, Push, Refusal, RosterReply, SheetsReply, StateReply } from '@referee-flow/shared';
 
 export class ApiError extends Error {
   constructor(readonly reply: ErrorReply, readonly status: number) { super(reply.error); }
@@ -23,9 +23,10 @@ export function failText(e: unknown, t: (k: 'stale' | 'diskFailed' | 'noTaken' |
 async function call<T>(path: string, body?: unknown): Promise<T> {
   let res: globalThis.Response;
   try {
-    res = await fetch(path, body === undefined ? undefined : {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
-    });
+    const headers = new Headers();
+    if (chief && path.startsWith('/api/chief/')) headers.set('Authorization', 'Bearer ' + chief);
+    if (body !== undefined) headers.set('Content-Type', 'application/json');
+    res = await fetch(path, { headers, method: body === undefined ? 'GET' : 'POST', body: JSON.stringify(body) });
   } catch {
     throw new ApiError({ error: 'disk' }, 0);
   }
@@ -34,23 +35,19 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
   return data as T;
 }
 
-/**
- * A court chief's device uses the chair's pages for one court, through its own doors: the key from the
- * QR code goes with every request, and the server lets it change only that court.
- */
-let chief: { k: string; court: number } | null = null;
-export function setChief(k: string, court: number) { chief = { k, court }; }
-const chiefQ = () => (chief ? `?k=${encodeURIComponent(chief.k)}` : '');
+// null is the chair. An invalid invitation must never fall back to the chair's API.
+let chief: string | null = null;
+export function setChief(credential: string) { chief = credential; }
 
 export const api = {
-  state: () => call<StateReply>(chief ? `/api/chief/state${chiefQ()}` : '/api/state'),
-  act: (base: number, action: Action) => call<StateReply>(chief ? '/api/chief/act' : '/api/act', chief ? { base, action, ...chief } : { base, action }),
+  state: () => call<StateReply>(chief !== null ? '/api/chief/state' : '/api/state'),
+  act: (base: number, action: Action) => call<StateReply>(chief !== null ? '/api/chief/act' : '/api/act', { base, action }),
   devices: () => call<DevicesReply>('/api/devices'),
-  newKey: () => call<DevicesReply>('/api/devices/newKey', {}),
+  changeDevice: (change: DeviceChange) => call<DevicesReply>('/api/devices/change', change),
   files: () => call<FilesReply>('/api/files'),
   newFile: (keepSettings: boolean, keepRoster: boolean) => call<StateReply>('/api/files/new', { keepSettings, keepRoster }),
   openFile: (file: string) => call<StateReply>('/api/files/open', { file }),
-  live: () => call<LiveReply>(chief ? `/api/chief/live${chiefQ()}` : '/api/live'),
+  live: () => call<LiveReply>(chief !== null ? '/api/chief/live' : '/api/live'),
   rosterOf: (file: string) => call<RosterReply>(`/api/files/roster?file=${encodeURIComponent(file)}`),
   learned: () => call<LearnedReply>('/api/import/learned'),
   learn: (learned: LearnedReply['learned']) => call<LearnedReply>('/api/import/learned', { learned }),
@@ -75,7 +72,7 @@ const idPrefix = Math.random().toString(36).slice(2, 7);
 let idCount = 0;
 export const newId = () => `${idPrefix}${(idCount++).toString(36)}`;
 
-export type Connection = 'connecting' | 'online' | 'offline';
+export type Connection = 'connecting' | 'online' | 'offline' | 'refused' | 'chiefOff';
 
 /**
  * The tournament, kept current: fetched at start, fetched again whenever the server says it changed
@@ -86,38 +83,64 @@ export function useTournament() {
   const [conn, setConn] = useState<Connection>('connecting');
   /** Bumped by the server whenever the day's plan moved: pages showing it fetch it again. */
   const [liveV, setLiveV] = useState(0);
+  const [deviceV, setDeviceV] = useState(0);
   const latest = useRef<StateReply | null>(null);
   const set = useCallback((r: StateReply) => { latest.current = r; setReply(r); }, []);
 
   const refresh = useCallback(async () => {
-    try { set(await api.state()); setConn('online'); } catch { setConn('offline'); }
+    try { set(await api.state()); } catch (e) {
+      setConn(e instanceof ApiError && e.status === 403 ? 'refused' : 'offline');
+    }
   }, [set]);
 
   useEffect(() => {
     let ws: WebSocket | null = null;
     let timer: number | undefined;
     let stopped = false;
-    const open = () => {
+    const open = async () => {
+      if (chief !== null) {
+        if (!chief) { setConn('refused'); return; }
+        try {
+          const r = await call<StateReply>('/api/chief/pair', {});
+          if (stopped) return;
+          set(r);
+        } catch (e) {
+          if (stopped) return;
+          if (e instanceof ApiError && e.status === 403) {
+            setConn(e.reply.error === 'chiefOff' ? 'chiefOff' : 'refused');
+            return;
+          }
+          setConn('offline');
+          timer = window.setTimeout(open, 2000);
+          return;
+        }
+      }
       const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-      ws = new WebSocket(`${proto}://${location.host}/ws${chiefQ()}`);
-      ws.onopen = () => { setConn('online'); refresh(); };
+      ws = new WebSocket(`${proto}://${location.host}/ws`, chief ? ['chief', chief] : []);
+      ws.onopen = () => { setConn('online'); refresh(); setLiveV(v => v + 1); setDeviceV(v => v + 1); };
       ws.onmessage = ev => {
         try {
           const m = JSON.parse(ev.data) as Push;
           const cur = latest.current;
           if (m.t === 'changed' && (!cur || cur.rev !== m.rev || cur.file !== m.file)) refresh();
-          if (m.t === 'live') setLiveV(m.v);
+          if (m.t === 'live') setLiveV(v => v + 1);
+          if (m.t === 'devices') {
+            if (chief) { void refresh(); setLiveV(v => v + 1); }
+            else setDeviceV(v => v + 1);
+          }
         } catch { /* ignore */ }
       };
-      ws.onclose = () => {
+      ws.onclose = event => {
+        if (stopped) return;
+        if (event.code === 4003) { setReply(null); latest.current = null; setConn('refused'); return; }
         setConn('offline');
-        if (!stopped) timer = window.setTimeout(open, 2000);
+        timer = window.setTimeout(open, 2000);
       };
     };
-    refresh();
-    open();
+    if (chief === null) void refresh();
+    void open();
     return () => { stopped = true; window.clearTimeout(timer); ws?.close(); };
-  }, [refresh]);
+  }, [refresh, set]);
 
   /** Sends the actions in order. Stops at the first refusal and throws it; the state shown is always the server's. */
   const act = useCallback(async (...actions: Action[]) => {
@@ -132,7 +155,7 @@ export function useTournament() {
     }
   }, [set]);
 
-  return { reply, conn, act, set, refresh, liveV };
+  return { reply, conn, act, set, refresh, liveV, deviceV };
 }
 
 /** The day's bouts and plan, fetched again when the server says it moved or the record changed. */

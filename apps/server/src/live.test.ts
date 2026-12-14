@@ -116,6 +116,22 @@ test('the live loop confirms the bouts coming up, and marks them ended as the da
   assert.equal(x.changes(), n);
 });
 
+test('a delayed Court Flow response cannot overwrite the next tournament after reset', async () => {
+  const x = setup();
+  let s = initialState();
+  let resolve!: (value: { status: number; json: () => Promise<unknown> }) => void;
+  const get = () => new Promise<{ status: number; json: () => Promise<unknown> }>(done => { resolve = done; });
+  const live = new Live(() => s, () => false, () => {}, { get });
+  const delayed = live.tick();
+  s = x.s;
+  live.reset();
+  assert.equal(live.feed.source, 'sheet');
+  resolve({ status: 200, json: async () => ({ file: 'previous', now: 0, items: [], courts: 2 }) });
+  await delayed;
+  assert.equal(live.feed.source, 'sheet');
+  assert.equal(live.feed.file, 'x.csv');
+});
+
 test('Court Flow out of reach: the last bouts stay, marked, and nothing is confirmed', async () => {
   const x = setup();
   // Nothing listens on port 9 (discard): the read fails.

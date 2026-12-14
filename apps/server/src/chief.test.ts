@@ -38,6 +38,18 @@ test('a court chief changes only their own court, and only in court-fixed mode',
   assert.equal(chiefRefusal(setup('bout').s, plan, 0, { t: 'slot', bout: 'a2', slot: 'J1', ref: 'r4' }), 'chiefOff');
 });
 
+test('each chief permission is independent, including view only', () => {
+  const { s, plan } = setup('court');
+  const place = { t: 'slot', bout: 'a1', slot: 'CR', ref: 'r1' } as const;
+  const confirm = { t: 'confirmed', bout: 'a2', info: info(0) } as const;
+  assert.equal(chiefRefusal(s, plan, 0, place, []), 'forbidden');
+  assert.equal(chiefRefusal(s, plan, 0, place, ['confirmed']), 'forbidden');
+  assert.equal(chiefRefusal(s, plan, 0, confirm, ['slot']), 'forbidden');
+  assert.equal(chiefRefusal(s, plan, 0, confirm, ['confirmed']), null);
+  assert.equal(chiefRefusal(s, plan, 1, confirm, ['confirmed']), 'otherCourt');
+  assert.equal(chiefRefusal(s, plan, 0, { t: 'sheetNext', bout: 'a1', at: 0 }, ['sheetNext']), 'otherCourt');
+});
+
 test('the board shows numbers, names only when asked, and each referee their bouts', () => {
   const { s, plan } = setup('court');
   const b = buildBoard(s, plan, {}, true, 'v1');

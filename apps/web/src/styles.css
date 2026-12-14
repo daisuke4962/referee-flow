@@ -256,7 +256,11 @@ h2{font-size:18px;margin:0}
 .qr img{width:220px;height:220px;background:#fff}
 .qr.small img{width:160px;height:160px}
 .qr code{word-break:break-all;text-align:center}
-.dev.chiefqr{display:flex;flex-direction:column;align-items:center;gap:4px;border:1px solid var(--line);border-radius:10px;padding:10px;max-width:260px}
+.dev.chiefqr{display:flex;flex-direction:column;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:12px;width:280px;max-width:100%}
+.dev.chiefqr .row{justify-content:center;gap:5px}
+.dev-rights{border:1px solid var(--line);border-radius:8px;display:grid;gap:4px;width:100%;font-size:14px}
+.dev-rights label{cursor:pointer;display:flex;align-items:center;gap:6px}
+.slot:disabled{opacity:1;cursor:default}
 a.btn{text-decoration:none}
 
 /* kyorugi roles by court or round */

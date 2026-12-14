@@ -75,7 +75,7 @@ export function App() {
             : page === 'log' ? <LogPage key={r.file} t={t} lang={lang} reply={r} act={tour.act} liveV={tour.liveV} />
             : page === 'presence' ? <PresencePage key={r.file} t={t} lang={lang} reply={r} act={tour.act} liveV={tour.liveV} />
             : page === 'teams' && r.state.settings.mode === 'court' ? <TeamsPage key={r.file} t={t} lang={lang} reply={r} act={tour.act} liveV={tour.liveV} onDirty={setDirty} />
-            : page === 'devices' ? <DevicesPage key={r.file} t={t} reply={r} liveV={tour.liveV} />
+            : page === 'devices' ? <DevicesPage key={r.file} t={t} reply={r} liveV={tour.liveV} deviceV={tour.deviceV} />
             : page === 'roster' ? <RosterPage key={r.file} t={t} lang={lang} reply={r} act={tour.act} />
             : <SettingsPage key={r.file} t={t} reply={r} act={tour.act} onDirty={setDirty} />}
         </main>

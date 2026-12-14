@@ -275,6 +275,7 @@ const ja = {
   confirmIssues: '気をつけることが {n} 件あります。',
   feedNoDay: 'Court Flow に今日の試合がありません',
   feedSheet: '対戦表：{file}',
+  feedSheetChief: '対戦表で進行中',
   feedNoSheet: '対戦表を読み込んでください',
   cfPractice: 'Court Flow は練習用の大会を開いています。',
   alertsTitle: '確定した試合に気をつけることが {n} 件あります',
@@ -376,15 +377,25 @@ const ja = {
   devOpenHere: 'このパソコンで開く',
   devMonitorCourts: '一部のコートだけ出すときは、アドレスの最後に &c=1,2 のようにコートの番号を足します。',
   devChiefs: 'コート長の端末',
-  devChiefsHelp: 'コート固定のときだけ使います。コート長はこの QR コードで開き、自分のコートの試合の役割を直したり確定したりできます。鍵つきなので、ほかの人には見せないでください。',
-  devNewKey: '鍵を作り直す',
-  devNewKeyAsk: '鍵を作り直すと、今つながっているコート長の端末はすべて使えなくなります。新しい QR コードで開き直してください。',
+  devChiefsHelp: 'この大会専用です。最初に読み取ったブラウザーが登録されます。端末ごとに別の QR コードを渡してください。紛失や機種変更の際は該当する端末だけ再発行できます。権限の変更はすぐに反映されます。',
+  devNewKey: '全端末のQRを再発行',
+  devNewKeyAsk: 'この大会のコート長用QRをすべて無効にします。全員が新しいQRを読み直す必要があります。続けますか？',
+  devRevokeAsk: 'この端末を切断し、今のQRコードを無効にします。続けますか？',
+  devDeviceId: '端末',
+  devRights: '操作権限',
+  devPaired: '登録済み',
+  devUnpaired: '未登録',
+  devReadOnly: '閲覧のみ',
+  devReplace: 'QR再発行',
+  devAdd: '端末を追加',
+  slot: '役割変更',
+  confirmed: '手動確定',
 
   // the court chief's device
   chiefTitle: '{n}コート コート長',
   chiefHelp: 'このコートの試合の審判です。役割を押すと入れ替えられます。確定した試合を変えると、モニターとスマホに「変更」と出ます。',
   chiefTeam: 'このコートの組：',
-  chiefRefused: 'この QR コードは使えなくなりました。委員長から新しい QR コードをもらってください。',
+  chiefRefused: 'この端末では接続できません。大会と登録済みのブラウザーを確認し、必要なら委員長にQRコードの再発行を依頼してください。',
   chiefNotCourt: 'この大会はコート固定ではないため、コート長の端末は使いません。',
 
   // the monitor and the phones
@@ -681,6 +692,7 @@ const en: Dict = {
   confirmIssues: '{n} thing(s) to check.',
   feedNoDay: 'Court Flow has no bouts today',
   feedSheet: 'Bout sheet: {file}',
+  feedSheetChief: 'Using a bout sheet',
   feedNoSheet: 'Please read a bout sheet',
   cfPractice: 'Court Flow has a practice tournament open.',
   alertsTitle: '{n} thing(s) to check in confirmed bouts',
@@ -782,15 +794,25 @@ const en: Dict = {
   devOpenHere: 'Open on this PC',
   devMonitorCourts: 'To show some courts only, add their numbers at the end of the address, like &c=1,2.',
   devChiefs: 'Court chiefs’ devices',
-  devChiefsHelp: 'For court-fixed mode only. A court chief opens this QR code and can change and confirm the roles of their court’s bouts. It carries a key: do not show it to others.',
-  devNewKey: 'Make a new key',
-  devNewKeyAsk: 'With a new key, every court chief device connected now stops working. Open them again with the new QR codes.',
+  devChiefsHelp: 'Each code registers the first browser to scan it for this tournament. Give each device its own QR code. Reissue a single code if a device is lost or replaced. Permission changes take effect immediately.',
+  devNewKey: 'Reissue all QR codes',
+  devNewKeyAsk: 'Invalidate all chief codes for this tournament? Everyone will need to scan a new code.',
+  devRevokeAsk: 'Disconnect this device and invalidate its current QR code?',
+  devDeviceId: 'Device',
+  devRights: 'Permissions',
+  devPaired: 'Registered',
+  devUnpaired: 'Unregistered',
+  devReadOnly: 'View only',
+  devReplace: 'Reissue QR',
+  devAdd: 'Add device',
+  slot: 'Change roles',
+  confirmed: 'Confirm manually',
 
   // the court chief's device
   chiefTitle: 'Court {n} chief',
   chiefHelp: 'The referees of this court’s bouts. Tap a role to change it. Changing a confirmed bout shows “Changed” on the monitor and the phones.',
   chiefTeam: 'This court’s team:',
-  chiefRefused: 'This QR code no longer works. Ask the chair for the new one.',
+  chiefRefused: 'Cannot connect. Check the tournament and registered browser or ask the chair to reissue your QR code.',
   chiefNotCourt: 'This tournament is not court-fixed, so court chief devices are not used.',
 
   // the monitor and the phones
@@ -827,15 +849,18 @@ export const LANG_NAMES: Record<Lang, string> = { ja: '日本語', en: 'English'
 
 const KEY = 'referee-flow-lang';
 const initial = (): Lang => {
-  const saved = localStorage.getItem(KEY);
-  return saved === 'en' || saved === 'ja' ? saved : 'ja';
+  try { return localStorage.getItem(KEY) === 'en' ? 'en' : 'ja'; }
+  catch { return 'ja'; }
 };
 
 export type T = (k: Key, vars?: Record<string, string | number>) => string;
 
 export function useLang() {
   const [lang, setLang] = useState<Lang>(initial);
-  useEffect(() => { localStorage.setItem(KEY, lang); document.documentElement.lang = lang; }, [lang]);
+  useEffect(() => {
+    try { localStorage.setItem(KEY, lang); } catch { /* Storage may be disabled. */ }
+    document.documentElement.lang = lang;
+  }, [lang]);
   const t: T = useCallback((k, vars) => {
     let s = DICTS[lang][k] as string;
     if (vars) for (const [n, v] of Object.entries(vars)) s = s.replaceAll(`{${n}}`, String(v));

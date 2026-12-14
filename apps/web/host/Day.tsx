@@ -43,6 +43,7 @@ export function DayPage({ t, lang, reply, act, liveV, only }: { t: T; lang: Lang
 
   if (!live) return <p className="muted">{t('loading')}</p>;
   const { feed, plan } = live;
+  const can = (right: 'slot' | 'confirmed' | 'sheetNext') => !reply.chief || reply.chief.rights.includes(right);
   const courts = plan?.courts ?? [];
   const shownCourt = (c: number) => only === undefined || c === only;
   const alerts = courts.filter((_, c) => shownCourt(c)).flat().filter(v => v.status === 'confirmed').flatMap(v => v.issues.filter(i => !i.soft).map(i => ({ v, i })));
@@ -84,7 +85,7 @@ ${why}` : ''))) return;
           <b>{t('alertsTitle', { n: alerts.length })}</b>
           <ul>
             {alerts.map(({ v, i }, k) => (
-              <li key={k}><button className="linkish" onClick={() => i.slot && setPick({ bout: v.bout.id, slot: i.slot })}>
+              <li key={k}><button className="linkish" disabled={!can('slot')} onClick={() => i.slot && setPick({ bout: v.bout.id, slot: i.slot })}>
                 {v.bout.label} {i.slot} {refs.get(v.panel[i.slot ?? ''] ?? '')?.no ?? ''} — {t(ISSUE_KEY[i.code])}
               </button></li>
             ))}
@@ -99,14 +100,14 @@ ${why}` : ''))) return;
             {list.length === 0 && <p className="muted small">{t('courtEmpty')}</p>}
             {list.map(v => (
               <BoutCard key={v.bout.id} t={t} en={en} v={v} refs={refs} comps={feed.competitors} stale={!feed.ok}
-                onSlot={slot => setPick({ bout: v.bout.id, slot })}
-                onNext={feed.source === 'sheet' && v.index === 0 ? () => next(v.bout) : undefined}
-                onConfirm={v.status === 'proposed' ? () => confirmBout(v) : undefined} />
+                onSlot={can('slot') ? slot => setPick({ bout: v.bout.id, slot }) : undefined}
+                onNext={can('sheetNext') && feed.source === 'sheet' && v.index === 0 ? () => next(v.bout) : undefined}
+                onConfirm={can('confirmed') && v.status === 'proposed' ? () => confirmBout(v) : undefined} />
             ))}
           </section>
         ))}
       </div>
-      {pick && plan && <SlotDialog t={t} en={en} reply={reply} live={live} bout={pick.bout} slot={pick.slot} act={act} onClose={() => setPick(null)} />}
+      {can('slot') && pick && plan && <SlotDialog t={t} en={en} reply={reply} live={live} bout={pick.bout} slot={pick.slot} act={act} onClose={() => setPick(null)} />}
       {linking && <LinkDialog t={t} reply={reply} act={act} onClose={() => setLinking(false)} />}
     </div>
   );
@@ -115,7 +116,7 @@ ${why}` : ''))) return;
 function FeedStatus({ t, live }: { t: T; live: LiveReply }) {
   const f = live.feed;
   const at = f.at ? new Date(f.at).toLocaleTimeString().slice(0, 5) : '';
-  if (f.source === 'sheet') return <span className="feed ok">{f.ok ? t('feedSheet', { file: f.file }) : t('feedNoSheet')}</span>;
+  if (f.source === 'sheet') return <span className="feed ok">{!f.ok ? t('feedNoSheet') : f.file ? t('feedSheet', { file: f.file }) : t('feedSheetChief')}</span>;
   if (!f.at) return <span className="feed">{t('feedConnecting')}</span>;
   if (!f.ok) {
     const why: Record<string, Key> = { unreachable: 'feedUnreachable', badReply: 'feedBadReply', oldCourtFlow: 'feedOld' };
@@ -127,7 +128,7 @@ function FeedStatus({ t, live }: { t: T; live: LiveReply }) {
 
 function BoutCard({ t, en, v, refs, comps, stale, onSlot, onNext, onConfirm }: {
   t: T; en: boolean; v: BoutView; refs: Map<string, Referee>; comps: Record<string, Competitor>; stale: boolean;
-  onSlot: (slot: Slot) => void; onNext?: () => void; onConfirm?: () => void;
+  onSlot?: (slot: Slot) => void; onNext?: () => void; onConfirm?: () => void;
 }) {
   const b = v.bout;
   const blocked = v.issues.some(i => i.code === 'empty' || i.code === 'time');
@@ -154,7 +155,7 @@ function BoutCard({ t, en, v, refs, comps, stale, onSlot, onNext, onConfirm }: {
           const cls = ['slot', is && !is.soft ? 'bad' : is ? 'soft' : '', v.changed.includes(slot) ? 'changed' : '', standbySlot(slot) ? 'standby' : ''].filter(Boolean).join(' ');
           const row = v.inRow[slot] ?? 0;
           return (
-            <button key={slot} className={cls} onClick={() => onSlot(slot)} title={is ? t(ISSUE_KEY[is.code]) : ''}>
+            <button key={slot} className={cls} disabled={!onSlot} onClick={() => onSlot?.(slot)} title={is ? t(ISSUE_KEY[is.code]) : ''}>
               <span className="sname">{slot}</span>
               <span className="grow sref">{id ? <RefLabel r={refs.get(id)} en={en} /> : <span className="err-text">{t('slotEmpty')}</span>}</span>
               {row >= 2 && <span className="inrow">{t('inRow', { n: row })}</span>}
@@ -189,7 +190,7 @@ function SlotDialog({ t, en, reply, live, bout, slot, act, onClose }: {
   const [q, setQ] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
-  const options = useMemo(() => (live.plan ? slotOptions(s, live.feed, live.plan, bout, slot) : []), [s, live, bout, slot]);
+  const options = useMemo(() => (live.plan ? slotOptions(s, live.feed, live.plan, bout, slot, live.busy?.[bout]) : []), [s, live, bout, slot]);
   if (!v) return null;
   const current = v.panel[slot] ?? null;
   const confirmed = v.status === 'confirmed';

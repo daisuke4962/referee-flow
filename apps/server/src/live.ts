@@ -46,6 +46,7 @@ export class Live {
   private proposals: Record<string, Panel> = {};
   private timer: NodeJS.Timeout | null = null;
   private busy = false;
+  private generation = 0;
   private lastJson = '';
 
   private getState: () => State;
@@ -100,20 +101,37 @@ export class Live {
       overlaps(x, v.bout, s.settings.moveMin * 60))) ? 'time' : null;
   }
 
+  /** A request from the previous tournament must never populate the next one. */
+  reset() {
+    this.generation++;
+    this.busy = false;
+    this.feed = emptyFeed(this.getState().link.kind);
+    this.prevFeed = null;
+    this.onCourtSince.clear();
+    this.plan = null;
+    this.proposals = {};
+    this.lastJson = '';
+    this.version++;
+    void this.tick();
+  }
+
   /** Reads the bouts again, then plans. */
   async tick() {
     if (this.busy) return;
+    const generation = this.generation;
     this.busy = true;
     try {
       const s = this.getState();
       const prev = this.feed;
-      this.feed = s.link.kind === 'sheet' ? sheetFeed(s, this.clockNow()) : await this.read(s.link.url, Math.max(8, s.settings.ahead + 3));
+      const feed = s.link.kind === 'sheet' ? sheetFeed(s, this.clockNow()) : await this.read(s.link.url, Math.max(8, s.settings.ahead + 3));
+      if (generation !== this.generation) return;
+      this.feed = feed;
       if (this.feed.source !== prev.source || this.feed.file !== prev.file) this.prevFeed = null;
       this.refresh();
     } catch (e) {
       console.error('live:', e);
     } finally {
-      this.busy = false;
+      if (generation === this.generation) this.busy = false;
     }
   }
 

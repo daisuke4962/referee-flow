@@ -199,9 +199,9 @@ h2{font-size:18px;margin:0}
 .tag.st-locked{color:#fff;background:var(--ok)}
 .sides{display:flex;flex-direction:column;gap:2px}
 .sides > div{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
-.side{display:inline-block;width:10px;height:10px;border-radius:2px;flex:none}
-.side.blue{background:#2563eb}
-.side.red{background:#dc2626}
+.sidemark{display:inline-block;width:10px;height:10px;border-radius:2px;flex:none}
+.sidemark.blue{background:#2563eb}
+.sidemark.red{background:#dc2626}
 .nat{display:inline-block;font-size:11px;font-weight:700;color:var(--fg);background:var(--soft);border:1px solid var(--line);border-radius:4px;padding:0 4px;margin-left:4px;font-family:ui-monospace,Consolas,monospace}
 .nat.dim{color:var(--muted);font-weight:400}
 .nat.dup{color:#6b4a00;background:#fff4d6;border-color:#f1d48a}

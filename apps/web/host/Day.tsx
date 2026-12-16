@@ -144,8 +144,8 @@ function BoutCard({ t, en, v, refs, comps, stale, onSlot, onNext, onConfirm }: {
       </div>
       {b.sides.length > 0 && (
         <div className="sides small">
-          <div><span className="side blue" />{b.sides[0] && <SideText t={t} side={b.sides[0]} comps={comps} />}</div>
-          <div><span className="side red" />{b.sides[1] && <SideText t={t} side={b.sides[1]} comps={comps} />}</div>
+          <div><span className="sidemark blue" />{b.sides[0] && <SideText t={t} side={b.sides[0]} comps={comps} />}</div>
+          <div><span className="sidemark red" />{b.sides[1] && <SideText t={t} side={b.sides[1]} comps={comps} />}</div>
         </div>
       )}
       {b.performers && <div className="small muted">{t('performersN', { n: b.performers.length })}</div>}

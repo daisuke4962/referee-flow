@@ -115,7 +115,7 @@ ${why}` : ''))) return;
 
 function FeedStatus({ t, live }: { t: T; live: LiveReply }) {
   const f = live.feed;
-  const at = f.at ? new Date(f.at).toLocaleTimeString().slice(0, 5) : '';
+  const at = f.at ? new Date(f.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
   if (f.source === 'sheet') return <span className="feed ok">{!f.ok ? t('feedNoSheet') : f.file ? t('feedSheet', { file: f.file }) : t('feedSheetChief')}</span>;
   if (!f.at) return <span className="feed">{t('feedConnecting')}</span>;
   if (!f.ok) {

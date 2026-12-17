@@ -266,3 +266,12 @@ a.btn{text-decoration:none}
 /* kyorugi roles by court or round */
 .rules{display:flex;flex-direction:column;gap:6px;margin-top:10px;border-top:1px solid var(--line);padding-top:10px}
 .rule .field.mini{height:32px;font-size:13px}
+
+/* The chief's phone: a team list that reads as separate people, a title that does not break mid-word,
+   and referee rows tall enough for a finger. */
+.teammate{display:inline-block;white-space:nowrap;margin:0 12px 2px 0}
+.teammate .num{margin-right:4px}
+.chief .topbar .brand{white-space:nowrap}
+.chief .slot{min-height:40px;padding:6px 8px}
+.chief .btn.sm{min-height:38px}
+@media (max-width:600px){.lang{height:36px}}

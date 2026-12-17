@@ -82,7 +82,7 @@ export function TeamsPage({ t, lang, reply, act, liveV, onDirty }: {
           {plans.map((p, i) => <button key={p.id} className={i === at ? 'on' : ''} onClick={() => setAt(i)}>{p.from === 0 ? t('teamsFromStart') : t('teamsFrom', { t: clock(p.from) })}</button>)}
         </div>
         {plans.length > 0 && <>
-          <input className="field narrow" type="time" value={newFrom} onChange={e => setNewFrom(e.target.value)} />
+          <input className="field narrow" type="time" value={newFrom} onChange={e => setNewFrom(e.target.value)} aria-label={t('teamsAddPlan')} />
           <button className="btn sm" onClick={addPlan}>{t('teamsAddPlan')}</button>
           {plan && plan.from !== 0 && <button className="btn sm" onClick={removePlan}>{t('teamsRemovePlan')}</button>}
         </>}

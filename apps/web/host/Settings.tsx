@@ -140,7 +140,7 @@ export function SettingsPage({ t, reply, act, onDirty }: { t: T; reply: StateRep
             {draft.days.map((d, i) => (
               <div key={d.id} className="row">
                 <span className="daylabel">{t('dayN', { n: i + 1 })}</span>
-                <input className={`field narrow${has(`day${i}`) ? ' badfield' : ''}`} type="date" value={d.date}
+                <input className={`field narrow${has(`day${i}`) ? ' badfield' : ''}`} type="date" value={d.date} aria-label={t('dayN', { n: i + 1 })}
                   onChange={e => setDays(draft.days.map(x => (x.id === d.id ? { ...x, date: e.target.value } : x)))} />
                 {draft.days.length > 1 && (
                   <button className="btn sm ghost" disabled={dayInUse(d.id)} title={dayInUse(d.id) ? t('dayInUse') : ''}

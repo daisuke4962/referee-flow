@@ -13,9 +13,10 @@
 .mon-bout.proposed{opacity:.45}
 .mon-bout.changed{border-color:#ffcc33;animation:monflash 1.2s ease-in-out 6}
 @keyframes monflash{50%{background:#4a3b0a}}
-.mon-head{display:flex;align-items:center;gap:8px;font-size:clamp(14px,1.3vw,24px)}
+.mon-head{display:flex;align-items:center;gap:4px 8px;font-size:clamp(14px,1.3vw,24px);flex-wrap:wrap}
 .mon-label{font-size:1.5em;font-variant-numeric:tabular-nums;white-space:nowrap}
-.mon-cat{flex:1;color:#b9c6da;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+/* The category gets a line of its own under the bout number, so eight narrow columns can still read it. */
+.mon-cat{order:1;flex:1 1 100%;color:#b9c6da;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;font-size:.9em}
 .mon-time{color:#9fb0c8;font-variant-numeric:tabular-nums}
 .mon-tag{font-size:.75em;font-weight:700;border-radius:6px;padding:2px 8px;white-space:nowrap}
 .mon-tag.now{background:#3ddc84;color:#06210f}
